@@ -668,6 +668,21 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 @keyframes idolPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
 @keyframes idolIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 @media print{#idol{display:none}}
+/* ---- IDOL library (part 27) ---- */
+.idol-panel{width:380px}
+.idol-list.lib{max-height:320px;gap:8px}
+.lib-card{border:1px solid var(--line,#e5e5ea);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.45;background:#fff}
+.lib-card.own{cursor:pointer}.lib-card.own:hover{border-color:#F21717}
+.lib-card.tip{background:#FFF8E1;border-color:#FFC000}
+.lib-card i{font-style:normal;color:var(--ink2,#6E6E73)}
+.lib-h{display:flex;flex-direction:column;margin-bottom:3px}.lib-h b{font-size:13.5px}.lib-h span{font-size:11.5px;color:var(--ink2,#6E6E73)}
+.lib-m{color:var(--ink2,#6E6E73);font-size:11.5px;margin-top:2px}
+.lib-cb{margin-top:4px;color:#B3261E;font-weight:600}
+.lib-note{font-size:12px;color:var(--ink2,#6E6E73)}
+.lib-web{display:flex;align-items:center;gap:6px;padding:6px 14px;font-size:12.5px}.lib-web span{color:var(--ink2,#6E6E73);margin-right:2px}
+.idol-row{display:flex;justify-content:space-between;gap:8px;padding:6px 14px}
+.idol-tip{display:flex;flex-direction:column;gap:8px;padding:6px 14px}.idol-tip input{flex:1;min-width:0}.idol-tip textarea{width:100%}
+.idol-panel{max-height:calc(100vh - 120px - env(safe-area-inset-top,0px));overflow-y:auto}
 </style>
 </head>
 <body>
@@ -747,7 +762,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-11-30 · 12ba1b1';
+var APP_VERSION = 'v1.3.0 · 2026-11-30 · 4d07a8a';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14400,7 +14415,7 @@ if (typeof module!=='undefined' && module.exports){
    ========================================================================== */
 
 var IDOL_IMG = {};
-var IDOL = { open:false, tmp:null, say:null, tmr:null, wink:null };
+var IDOL = { open:false, tmp:null, say:null, tmr:null, wink:null, view:null, q:'', res:[], tips:[] };
 
 function idolOn(){
   return typeof BRANCH!=='undefined' && !!BRANCH && BRANCH.idol===true && !!(IDOL_IMG && IDOL_IMG.idle);
@@ -14429,7 +14444,7 @@ function idolReply(q, list){
   if (IDOL_OBVIOUS.test(q)) return { mood:'mad', say:'Boss naman! Nasa menu sa kaliwa \'yan, nasa harap mo lang!' };
   if (/paalala|reminder|nudge|gagawin|to ?do/i.test(q))
     return list.length ? { mood:'explain', say:idolLine('explain', list) } : { mood:'thumbs', say:'Wala kang paalala ngayon, boss. Kape muna!' };
-  return { mood:'laugh', say:'Hahaha! Hindi pa ako nakakabit sa library ng mga job, boss. Malapit na! Sa ngayon, paalala muna ang hawak ko.' };
+  return null;                                   // a real question → search the library (part 27)
 }
 
 /* ---- DOM ----------------------------------------------------------------- */
@@ -14449,14 +14464,63 @@ function idolMount(){
       '<div class="idol-stage m-'+m+'"><img class="idol-img idol-big" alt="IDOL" src="'+idolSrc(m)+'">'+
         '<i class="idol-fx fx-mad"></i><i class="idol-fx fx-laugh"></i></div>'+
       '<div class="idol-say">'+esc(IDOL.say || idolLine(base, list))+'</div>'+
-      (list.length ? '<div class="idol-list">'+list.slice(0,6).map(function(n){
-          return '<button class="alert a-'+n.kind+'" onclick="idolToggle();'+n.act+'">'+esc(n.text)+'</button>'; }).join('')+
-        (list.length>6?'<span class="alert-more">+'+(list.length-6)+' pa</span>':'')+'</div>' : '')+
+      idolBody(list)+
       '<form class="idol-ask" onsubmit="return idolAsk(event)"><input id="idolQ" autocomplete="off" placeholder="Magtanong kay IDOL…">'+
       '<button class="btn sm" type="submit">Tanong</button></form></div>';
   }
   el.innerHTML=panel+fab;
   idolWinkLoop();
+}
+function idolBody(list){
+  var v=IDOL.view;
+  if (v==='results'){
+    var out='<div class="idol-list lib">';
+    if (IDOL.res.length && IDOL.res[0].other) out+='<div class="lib-note">Walang kaparehong sasakyan. Ito ang pinakamalapit:</div>';
+    out+=IDOL.tips.map(libTipCard).join('')+IDOL.res.map(libCard).join('');
+    out+='</div>'+libWebLinks(IDOL.q, IDOL.res)+
+      '<div class="idol-row"><button class="btn sm" type="button" onclick="idolView(null)">‹ Paalala</button>'+
+      '<button class="btn sm" type="button" onclick="idolView(\'tip\')">+ Magdagdag ng tip</button></div>';
+    return out;
+  }
+  if (v==='tip'){
+    var e0=IDOL.res[0]&&IDOL.res[0].e;
+    return '<div class="idol-tip"><div class="row gap"><input id="tipMake" placeholder="Make (Toyota)" value="'+esc(e0?e0.make:'')+'">'+
+      '<input id="tipModel" placeholder="Model (Innova)" value="'+esc(e0?e0.model:'')+'"></div>'+
+      '<textarea id="tipText" rows="4" placeholder="Ano ang sira, paano mo nalaman, ano ang ayos. Isulat parang tinuturuan mo ang bagong mekaniko."></textarea>'+
+      '<div class="idol-row"><button class="btn sm" type="button" onclick="idolView(IDOL.res.length?\'results\':null)">Kanselahin</button>'+
+      '<button class="btn sm primary" type="button" onclick="idolSaveTip()">I-save ang tip</button></div></div>';
+  }
+  if (v==='review'){
+    var p=libPendingTips();
+    if (!p.length) return '<div class="idol-row"><button class="btn sm" type="button" onclick="idolView(null)">‹ Paalala</button></div>';
+    return '<div class="idol-list lib">'+p.map(function(t){
+      return libTipCard(t).replace('</div></div>','</div><div class="idol-row"><button class="btn sm" type="button" onclick="idolDecide(\''+t.id+'\',false)">Tanggihan</button>'+
+        '<button class="btn sm primary" type="button" onclick="idolDecide(\''+t.id+'\',true)">Aprubahan</button></div></div>');
+    }).join('')+'</div><div class="idol-row"><button class="btn sm" type="button" onclick="idolView(null)">‹ Paalala</button></div>';
+  }
+  var pend = libCanApprove() ? libPendingTips().length : 0;
+  return (list.length ? '<div class="idol-list">'+list.slice(0,6).map(function(n){
+      return '<button class="alert a-'+n.kind+'" onclick="idolToggle();'+n.act+'">'+esc(n.text)+'</button>'; }).join('')+
+    (list.length>6?'<span class="alert-more">+'+(list.length-6)+' pa</span>':'')+'</div>' : '')+
+    (pend ? '<div class="idol-row"><button class="btn sm" type="button" onclick="idolView(\'review\')">'+pend+' tip na hinihintay ng approval</button></div>' : '');
+}
+function idolView(v){
+  IDOL.view=v;
+  if (v===null) IDOL.say=null;
+  if (v==='tip') IDOL.say='Sige boss, turuan mo kami. Aaprubahan ng SV o Senior bago lumabas sa library.';
+  if (v==='review') IDOL.say='Silipin mo muna bago ko ipakita sa lahat ng shop:';
+  idolMount();
+}
+function idolSaveTip(){
+  var g=function(id){ var el=document.getElementById(id); return el?el.value:''; };
+  var t=libAddTip({ make:g('tipMake'), model:g('tipModel'), text:g('tipText') });
+  if (!t){ toast('Isulat muna ang tip','err'); return; }
+  IDOL.view=null; IDOL.say='Salamat, boss! Nasa approval na ng SV o Senior Mechanic.'; idolMount(); idolFor('thumbs', 2500);
+}
+function idolDecide(id, ok){
+  libDecideTip(id, ok);
+  IDOL.say = ok ? 'Ayan, nasa library na. Makikita na ng lahat ng shop.' : 'Okay, hindi isasama.';
+  IDOL.view = libPendingTips().length ? 'review' : null; idolMount(); idolFor(ok?'thumbs':'idle', 2000);
 }
 function idolPaint(m){
   if (typeof document==='undefined') return;
@@ -14471,17 +14535,33 @@ function idolFor(m, ms, then){
   IDOL.tmr=setTimeout(function(){ IDOL.tmp=null; if(then) then(); else idolPaint(idolMood(idolNudges())); }, ms);
 }
 function idolToggle(){
-  IDOL.open=!IDOL.open; IDOL.say=null;
+  IDOL.open=!IDOL.open; IDOL.say=null; IDOL.view=null;
   idolMount();
+  if (IDOL.open && typeof libLoad==='function') libLoad().then(function(){ if(IDOL.open && !IDOL.view) idolMount(); });
   if (IDOL.open) idolFor('wave', 1300);
 }
 function idolAsk(ev){
   if (ev && ev.preventDefault) ev.preventDefault();
   var inp=document.getElementById('idolQ'), q=inp?inp.value:'';
-  var r=idolReply(q, idolNudges());
-  IDOL.say='Teka, sisilipin ko…'; idolMount();
-  idolFor('think', 1400, function(){
-    IDOL.say=r.say; idolMount(); idolFor(r.mood, 3200);
+  var list=idolNudges(), r=idolReply(q, list);
+  IDOL.say='Teka, sisilipin ko…'; IDOL.view=null; idolMount();
+  var started=Date.now();
+  var lookup = r ? Promise.resolve() : (typeof libLoad==='function' ? libLoad() : Promise.resolve());
+  idolFor('think', 60000);
+  lookup.then(function(){
+    setTimeout(function(){
+      if (r){ IDOL.say=r.say; IDOL.view=null; idolMount(); idolFor(r.mood, 3200); return; }
+      IDOL.q=q; IDOL.res=libSearch(q); IDOL.tips=libTipsFor(q); IDOL.view='results';
+      var n=IDOL.res.length, near=n&&IDOL.res[0].other;
+      if (n||IDOL.tips.length){
+        IDOL.say = near ? 'Wala pang ganyang sasakyan na may ganyang sira, boss. Pero eto ang malapit:'
+                 : 'Ayan! May '+n+' job tayong ganyan'+(IDOL.tips.length?' at '+IDOL.tips.length+' tip':'')+'. Silipin mo:';
+        idolMount(); idolFor(near?'explain2':'thumbs', 3000);
+      } else {
+        IDOL.say='Hahaha! Wala pa tayong ganyang job sa library, boss. Silipin natin sa web, tapos turuan mo kami pag naayos mo na.';
+        idolMount(); idolFor('laugh', 3200);
+      }
+    }, Math.max(0, 1200-(Date.now()-started)));
   });
   return false;
 }
@@ -14502,6 +14582,247 @@ if (typeof render==='function'){
 if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { idolOn:idolOn, idolMood:idolMood, idolLine:idolLine, idolReply:idolReply,
     setBranchIdol:function(on){ BRANCH.idol=!!on; } });
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   PART 27 — IDOL's library: free search over every shop's past jobs
+   ----------------------------------------------------------------------------
+   No paid AI (John, 2026-11-30): the answers are the shops' own jobs, so IDOL
+   searches them directly.
+
+   Where the data comes from
+     • This branch's released jobs (S.jobs) — always.
+     • Every other branch's released jobs — from the shared Firestore
+       collection library/{branchId}_{YYYY-MM}. Each branch's devices publish
+       their own released jobs there, one doc per month (≈36 reads to load a
+       year for three shops — inside Firestore's free tier). No customer name,
+       contact or price ever goes into it: vehicle, concern, what was found
+       and done, labor, parts, mechanics, hours, comebacks.
+     • Mechanic tips — librarytips/{id}, pending until a Supervisor or Senior
+       Mechanic approves.
+
+   Search: shop Tagalog/English word groups (LIB_SYN) so "pugak" finds
+   "rough idle"; vehicle words boost the score. When nothing matches, IDOL
+   offers Google / YouTube with the car and symptom already typed.
+   ========================================================================== */
+
+var LIB = { shared:[], tips:[], loadedAt:0, loading:null, published:false, err:null };
+var LIB_TTL_MS = 10*60*1000;
+
+/* Word groups: any word in a group finds the others. Add shop words here. */
+var LIB_SYN = [
+  ['rough idle','pugak','pumupugak','alog','umaalog','vibrate','vibration','nanginginig','minimiss','misfire','miss'],
+  ['hard start','mahirap paandarin','hirap paandarin','ayaw umandar','hindi umaandar','di umaandar','no start','ayaw mag-start','crank'],
+  ['overheat','overheating','nag-iinit','umiinit','nag-ooverheat','temperature','temp gauge','coolant','radiator'],
+  ['mahina hatak','walang hatak','kulang hatak','low power','no power','hatak','sluggish'],
+  ['ingay','maingay','noise','noisy','tunog','lagitik','kalampag','langitngit','squeak','squeaking','knock','knocking','katok'],
+  ['preno','brake','brakes','pads','brake pad','disc','rotor','caliper','brake fluid'],
+  ['aircon','ac','a/c','aircondition','hindi malamig','mahina lamig','compressor','freon','refrigerant','evaporator','condenser'],
+  ['tagas','tumatagas','leak','leaking','singaw','tulo','tumutulo','seepage'],
+  ['usok','smoke','smoking','maitim na usok','puting usok','asul na usok','umuusok'],
+  ['kambyo','transmission','tranny','gear','gearbox','clutch','atf','shifting'],
+  ['battery','baterya','batt','lowbat','alternator','charging','nadedeadbat','dead battery'],
+  ['check engine','cel','engine light','mil','malfunction light','error code','obd'],
+  ['shock','shocks','shock absorber','suspension','underchassis','bushing','tie rod','ball joint','stabilizer','link'],
+  ['injector','injectors','fuel pump','fuel filter','gasolina','diesel','krudo','fuel'],
+  ['pms','change oil','oil change','maintenance','langis','oil filter'],
+  ['manibela','steering','power steering','rack','matigas manibela'],
+  ['timing belt','timing','belt','fan belt','drive belt','tensioner'],
+  ['wiring','kuryente','electrical','fuse','relay','short','sensor']
+];
+var LIB_STOP = ' ang ng sa na yung ung ano bakit po ba mga ko mo siya niya ito iyan yan dito the of and for is my at may para kasi lang din rin naman paano saan nung noon dati si kay with what why how';
+
+function libNorm(s){ return ' '+String(s||'').toLowerCase().replace(/[^a-z0-9ñ\/\-\. ]+/g,' ').replace(/\s+/g,' ').trim()+' '; }
+function libHas(text, term){ return text.indexOf(' '+term+' ')>-1 || (term.length>4 && text.indexOf(term)>-1); }
+
+function libBranchName(){
+  var n=(typeof BRANCH!=='undefined'&&BRANCH&&BRANCH.name)||'';
+  return String(n).split('—').pop().replace(/\(.*?\)/g,'').trim() || branchId();
+}
+
+/* One released job → a library entry. Nothing about the customer or money. */
+function libEntry(j){
+  var lab=[], par=[], insp=j.inspection||{};
+  (j.lines||[]).forEach(function(l){
+    if(l.type==='labor') lab.push(String(l.desc||'').slice(0,80));
+    else if(l.type==='part') par.push(String(l.desc||'').slice(0,80));
+  });
+  return { id:j.id, no:j.no||'', b:branchId(), bn:libBranchName(),
+    d:localDay(j.releasedAt||j.billedAt||j.afterServiceAt||j.dateIn)||'',
+    make:j.make||'', model:j.model||'', year:j.year||'', variant:j.variant||'',
+    odo:Number(j.odometer||insp.odometer)||0,
+    c:String(j.notes||'').slice(0,400), n:String(j.afterServiceNotes||'').slice(0,800),
+    lab:lab.slice(0,12), par:par.slice(0,15),
+    m:(j.mechanicIds||[]).map(staffName).filter(function(x){return x&&x!=='—'&&x!=='TBA';}),
+    h:Number(j.jobHours)||0, cbOf:j.comebackOf||'', cbR:String(j.comebackReason||'').slice(0,200) };
+}
+function libLocalEntries(){
+  return (S.jobs||[]).filter(function(j){ return j.stage==='Released' && jobLive(j); }).map(libEntry);
+}
+/* Local entries win over the shared copy of the same job (they're fresher). */
+function libAllEntries(){
+  var own=libLocalEntries(), seen={};
+  own.forEach(function(e){ seen[e.b+'/'+e.id]=1; });
+  return own.concat((LIB.shared||[]).filter(function(e){ return !seen[e.b+'/'+e.id]; }));
+}
+
+/* ---- Search -------------------------------------------------------------- */
+function libConcepts(q){
+  var t=libNorm(q), used={}, out=[];
+  LIB_SYN.forEach(function(g){
+    if (g.some(function(w){ return libHas(t, w); })){ out.push({ terms:g, sym:true }); g.forEach(function(w){ used[w]=1; }); }
+  });
+  t.trim().split(' ').forEach(function(w){
+    if (w.length<3 || LIB_STOP.indexOf(' '+w+' ')>-1 || used[w]) return;
+    if (out.some(function(c){ return c.terms.indexOf(w)>-1; })) return;
+    out.push({ terms:[w], sym:false });
+  });
+  return out;
+}
+function libVehicleWords(e){
+  return libNorm([e.make,e.model,e.variant].join(' ')).trim().split(' ').filter(function(w){ return w.length>1; });
+}
+function libSearch(q, entries, max, loose){
+  var concepts=libConcepts(q), qn=libNorm(q);
+  if (!concepts.length) return [];
+  entries = entries || libAllEntries();
+  var known={}; entries.forEach(function(e){ libVehicleWords(e).forEach(function(w){ known[w]=1; }); });
+  var vehAsked = concepts.some(function(c){ return !c.sym && known[c.terms[0]]; });
+  // Comebacks: which jobs had to be redone
+  var cameBack={}; entries.forEach(function(e){ if(e.cbOf) cameBack[e.b+'/'+e.cbOf]=e; });
+  var res=[];
+  entries.forEach(function(e){
+    var vehHit=0;
+    libVehicleWords(e).forEach(function(w){ if (libHas(qn, w)) vehHit++; });
+    if (vehAsked && !vehHit && !loose) return;     // asked about an Innova: only Innovas
+    var work=libNorm([e.c,e.n,e.lab.join(' '),e.par.join(' '),e.cbR].join(' ')), fixed=libNorm(e.n);
+    var score=vehHit*4, workHits=0, wantWork=0;
+    concepts.forEach(function(c){
+      var w0=c.terms[0];
+      if (!c.sym && known[w0]) return;            // vehicle word, scored above
+      if (!c.sym && /^(19|20)\d\d$/.test(w0)){ if (String(e.year)===w0) score+=1; return; }
+      wantWork++;
+      if (c.terms.some(function(w){ return libHas(work,w); })){
+        workHits++; score+= c.sym?3:2;
+        if (c.terms.some(function(w){ return libHas(fixed,w); })) score+=1;
+      }
+    });
+    if (wantWork && !workHits) return;            // asked about a problem: must match the problem
+    if (!wantWork && !vehHit) return;
+    var cb=cameBack[e.b+'/'+e.id]||null;
+    res.push({ e:e, score:score, cameBack:cb, other:vehAsked && !vehHit });
+  });
+  res.sort(function(a,b){ return (b.score-a.score) || String(b.e.d).localeCompare(String(a.e.d)); });
+  if (!res.length && vehAsked && !loose) return libSearch(q, entries, max, true);
+  return res.slice(0, max||8);
+}
+function libTipsFor(q){
+  var concepts=libConcepts(q), qn=libNorm(q);
+  return (LIB.tips||[]).filter(function(t){ return t.status==='approved'; }).filter(function(t){
+    var tx=libNorm([t.make,t.model,t.text].join(' '));
+    return concepts.some(function(c){ return c.terms.some(function(w){ return libHas(tx,w); }); }) ||
+           (t.model && libHas(qn, String(t.model).toLowerCase()));
+  }).slice(0,3);
+}
+function libWebQuery(q, res){
+  var v = (res && res[0]) ? [res[0].e.year, res[0].e.make, res[0].e.model].filter(Boolean).join(' ') : '';
+  var qq = String(q||'').trim();
+  return (v && libNorm(qq).indexOf(libNorm(res[0].e.model).trim())<0 ? v+' ' : '')+qq;
+}
+function libWebLinks(q, res){
+  var s=encodeURIComponent(libWebQuery(q, res));
+  return '<div class="lib-web"><span>Sa web:</span>'+
+    '<a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/search?q='+s+'">Google</a>'+
+    '<a class="btn sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query='+s+'">YouTube</a></div>';
+}
+
+/* ---- Shared library (cloud) ---------------------------------------------- */
+function libCloudReady(){ return typeof cloudOn==='function' && cloudOn() && typeof FB!=='undefined' && FB && FB.db && FB.user; }
+function libLoad(force){
+  if (!libCloudReady()) return Promise.resolve();
+  if (!force && LIB.loadedAt && Date.now()-LIB.loadedAt < LIB_TTL_MS) return Promise.resolve();
+  if (LIB.loading) return LIB.loading;
+  LIB.loading = Promise.all([
+    FB.db.collection('library').get().then(function(snap){
+      var out=[]; snap.forEach(function(d){ var x=d.data()||{}, en=x.entries||{}; Object.keys(en).forEach(function(k){ if(en[k]&&en[k].id) out.push(en[k]); }); });
+      LIB.shared=out;
+    }),
+    FB.db.collection('librarytips').get().then(function(snap){
+      var out=[]; snap.forEach(function(d){ var x=d.data()||{}; x.id=d.id; out.push(x); }); LIB.tips=out;
+    })
+  ]).then(function(){ LIB.loadedAt=Date.now(); LIB.err=null; libPublish(); })
+    .catch(function(e){ LIB.err=String(e&&e.message||e); })
+    .then(function(){ LIB.loading=null; });
+  return LIB.loading;
+}
+/* Push this branch's released jobs that the shared copy doesn't have (or has
+   stale) — once per session, only the months that changed. */
+function libPublish(){
+  if (LIB.published || !libCloudReady()) return;
+  LIB.published=true;
+  var have={}; (LIB.shared||[]).forEach(function(e){ if(e.b===branchId()) have[e.id]=JSON.stringify(e); });
+  var byMonth={};
+  libLocalEntries().forEach(function(e){
+    if (have[e.id]===JSON.stringify(e)) return;
+    var mo=String(e.d||'').slice(0,7) || 'undated';
+    (byMonth[mo]=byMonth[mo]||{})[e.id]=e;
+  });
+  Object.keys(byMonth).forEach(function(mo){
+    try{ FB.db.collection('library').doc(branchId()+'_'+mo).set({ branch:branchId(), month:mo, entries:byMonth[mo] }, { merge:true }); }catch(e){}
+  });
+}
+
+/* ---- Tips ---------------------------------------------------------------- */
+function libCanApprove(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;   // local/test
+  return !!CURRENT_USER.isAdmin || CURRENT_USER.role==='SV' || CURRENT_USER.role==='SM';
+}
+/* Each shop's SV / Senior Mechanic approves the tips from their own shop. */
+function libPendingTips(){ return (LIB.tips||[]).filter(function(t){ return t.status==='pending' && t.branch===branchId(); }); }
+function libAddTip(t){
+  var me=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER)||{};
+  var tip={ branch:branchId(), bn:libBranchName(), by:me.uid||'', byName:me.name||'', role:me.role||'',
+    make:String(t.make||'').trim(), model:String(t.model||'').trim(), text:String(t.text||'').trim().slice(0,1000),
+    status:'pending', createdAt:new Date().toISOString() };
+  if (!tip.text) return null;
+  tip.id=uid('tip'); LIB.tips.push(tip);
+  if (libCloudReady()){ try{ var d=Object.assign({},tip); delete d.id; FB.db.collection('librarytips').doc(tip.id).set(d); }catch(e){} }
+  return tip;
+}
+function libDecideTip(id, ok){
+  var t=(LIB.tips||[]).find(function(x){ return x.id===id; }); if(!t) return;
+  var me=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER)||{};
+  t.status = ok?'approved':'rejected'; t.decidedBy=me.name||''; t.decidedAt=new Date().toISOString();
+  if (libCloudReady()){ try{ FB.db.collection('librarytips').doc(id).set({ status:t.status, decidedBy:t.decidedBy, decidedAt:t.decidedAt }, { merge:true }); }catch(e){} }
+}
+
+/* ---- Result cards (rendered inside IDOL's panel) -------------------------- */
+function libCard(r){
+  var e=r.e, own=(e.b===branchId());
+  var veh=[e.year,e.make,e.model,e.variant].filter(Boolean).join(' ');
+  var head=esc(e.no)+' · '+esc(e.bn||e.b)+(e.d?' · '+esc(fmtDate(e.d)):'');
+  return '<div class="lib-card'+(own?' own':'')+'"'+(own?' onclick="idolToggle();go(\'job\',\''+e.id+'\')"':'')+'>'+
+    '<div class="lib-h"><b>'+esc(veh||'—')+'</b><span>'+head+'</span></div>'+
+    (e.c?'<div><i>Reklamo:</i> '+esc(e.c)+'</div>':'')+
+    (e.n?'<div><i>Nakita at ginawa:</i> '+esc(e.n)+'</div>':'')+
+    (e.lab.length?'<div><i>Labor:</i> '+esc(e.lab.join(', '))+'</div>':'')+
+    (e.par.length?'<div><i>Parts:</i> '+esc(e.par.join(', '))+'</div>':'')+
+    '<div class="lib-m">'+(e.m.length?'Mekaniko: '+esc(e.m.join(', ')):'')+(e.h?' · '+e.h+' h':'')+(e.odo?' · '+num(e.odo)+' km':'')+'</div>'+
+    (r.cameBack?'<div class="lib-cb">Bumalik ('+esc(r.cameBack.no)+')'+(r.cameBack.cbR?': '+esc(r.cameBack.cbR):'')+'</div>':'')+
+    (e.cbOf?'<div class="lib-cb">Comeback ito'+(e.cbR?': '+esc(e.cbR):'')+'</div>':'')+
+  '</div>';
+}
+function libTipCard(t){
+  return '<div class="lib-card tip"><div class="lib-h"><b>Tip'+(t.model?' · '+esc([t.make,t.model].join(' ').trim()):'')+'</b><span>'+esc(t.byName||'')+' · '+esc(t.bn||'')+'</span></div><div>'+esc(t.text)+'</div></div>';
+}
+
+if (typeof module!=='undefined' && module.exports){
+  Object.assign(module.exports, { libEntry:libEntry, libSearch:libSearch, libConcepts:libConcepts, libTipsFor:libTipsFor,
+    libAddTip:libAddTip, libDecideTip:libDecideTip, libPendingTips:libPendingTips, libWebLinks:libWebLinks, libAllEntries:libAllEntries,
+    LIB:LIB });
 }
 
 </script>
