@@ -148,6 +148,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.01em;margin:0 0 10px}
 .alert.a-due{background:#fdecec;border-color:#f3b5b5;color:var(--brand-dark)}
 .alert.a-soon{background:#fff6db;border-color:#f0d89a;color:#9a7400}
 .alert.a-low{background:#fbfbfd;color:var(--ink2)} .alert-more{font-size:12px;color:var(--ink2);align-self:center}
+.nudge-lab{font-size:12px;font-weight:700;color:var(--ink2);align-self:center;margin-right:2px}
 /* Inline duplicate-plate gate banner in the Add/Edit vehicle form. */
 .dupewarn{display:none;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:9px 12px;border-radius:10px;background:#fdecec;border:1px solid #f3b5b5;color:var(--brand-dark);font-size:13px;line-height:1.45}
 .dupewarn.show{display:flex}
@@ -713,7 +714,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-11-26 · 6fa1f6a';
+var APP_VERSION = 'v1.3.0 · 2026-11-30 · 3e3720e';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2142,7 +2143,7 @@ VIEWS.board = function(){
   var search='<input class="searchbox" id="boardSearch" value="'+attr(BOARD_Q)+'" oninput="boardSearch(this.value)" placeholder="Search JO # / FB # / plate / owner / make / model / mechanic…" autocomplete="off">';
   return '<div class="page">'+
     '<div class="page-head"><h1>Operations Board</h1><div class="row gap wrap">'+search+toggle+'</div></div>'+
-    messageStrip()+ alertStrip()+ boardKPIs()+ '<div id="boardBody">'+boardBody()+'</div>'+
+    messageStrip()+ (typeof nudgeStrip==='function'?nudgeStrip():'')+ alertStrip()+ boardKPIs()+ '<div id="boardBody">'+boardBody()+'</div>'+
   '</div>';
 };
 
@@ -4149,7 +4150,7 @@ function afterServiceBlock(j){
       (mayWrite?'':'<div class="muted small">Your role cannot write these notes — ask the '+esc(AFTER_SERVICE_ROLE_TEXT)+'.</div>');
   return '<div class="asblock"><div class="card-head"><h3>After-service notes</h3>'+btn+'</div>'+body+'</div>';
 }
-var _asCtx=null;
+var _asCtx=null, _asThinWarned=null;
 function editAfterService(id){
   var j=jobById(id); if(!j) return;
   if(!canWriteAfterService()){ toast('Only the '+AFTER_SERVICE_ROLE_TEXT+' may fill these out','err'); return; }
@@ -4170,6 +4171,13 @@ function saveAfterService(){
   var j=jobById(_asCtx); if(!j){ closeModal(); return; }
   var txt=String(val('asNote')||'').trim();
   if(!txt){ toast('Write the after-service notes first','err'); return; }
+  /* Nudge (branches with nudges on): thin notes teach the next mechanic nothing.
+     Ask once for the cause and the fix; a second Save keeps the text as typed. */
+  if(typeof nudgesOn==='function' && nudgesOn() && afterServiceThin(txt) && _asThinWarned!==txt){
+    _asThinWarned=txt;
+    toast('Maikli ang notes — ilagay kung ano ang sira at ano ang ginawa. O pindutin ulit ang Save para i-save as is.','err'); return;
+  }
+  _asThinWarned=null;
   var by=staffById(val('asBy'));
   if(!by || AFTER_SERVICE_ROLES.indexOf(by.role)<0){ toast('Select who filled this out — '+AFTER_SERVICE_ROLE_TEXT,'err'); return; }
   j.afterServiceNotes=txt; j.afterServiceBy=by.id; j.afterServiceAt=new Date().toISOString();
@@ -4708,7 +4716,7 @@ function afterRender(){}
 async function createEstimateFrom(base){
   var v = vehicleByPlate(base.plate);
   var estId = uid('est');   // hoisted so the number can be claimed against it
-  var e = { id:estId, no:await allocateSeriesNumber('est','EST-',4, estId), date:todayISO(),
+  var e = { id:estId, no:await allocateSeriesNumber('est','EST-',4, estId), date:todayISO(), createdAt:new Date().toISOString(),
     plate:base.plate||'', owner:base.owner||(v&&v.owner)||'', contactPerson:base.contactPerson||'', contactNumber:base.contactNumber||'',
     address:base.address||(v&&v.address)||'',
     year:base.year||(v&&v.year)||'', make:base.make||(v&&v.make)||'', model:base.model||(v&&v.model)||'',
@@ -14137,6 +14145,201 @@ function ownerCheck(){
   if (typeof FB==='undefined' || !FB || !FB.user) return;
   isOwnerEmail(FB.user.email).then(function(yes){
     if (yes!==IS_OWNER){ IS_OWNER=yes; if (typeof render==='function') render(); }
+  });
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   PART 25 — Nudges: rule-based reminders on the Operations Board
+   ----------------------------------------------------------------------------
+   The first piece of the shop assistant (John, 2026-11-30). No AI here — plain
+   rules over job status, so it costs nothing to run and never guesses. Each
+   nudge goes to the role that can act on it; admins and the Supervisor see all.
+
+     1. Estimate not converted after NUDGE_DEFAULTS.estimateHours  → SA
+     2. Job stuck in the same status for NUDGE_DEFAULTS.stuckHours → SV (+ its mechanics)
+     3. Post Job Report waiting on after-service notes               → SV / SA / Secretary
+     4. Released in the last week with thin after-service notes      → SV (feeds the library)
+     5. PMS due within NUDGE_DEFAULTS.pmsDays, reminder not sent      → SA / Secretary
+
+   Off by default. A branch turns it on with "nudges": true in branches.json
+   (Sandbox first). The existing PMS / low-stock alert strip, checkpoint prompts
+   and tagged messages are left exactly as they were — nudges only fill gaps.
+   ========================================================================== */
+
+var NUDGE_DEFAULTS = { estimateHours:4, stuckHours:3, pmsDays:7, thinNotesDays:7, thinNotesChars:40 };
+
+function nudgesOn(){
+  if (typeof BRANCH==='undefined' || !BRANCH) return false;
+  return BRANCH.nudges===true;
+}
+function nudgeCfg(){
+  var c={}, k, o=(S && S.shop && S.shop.nudgeCfg) || {};
+  for (k in NUDGE_DEFAULTS) c[k] = (Number(o[k])>0) ? Number(o[k]) : NUDGE_DEFAULTS[k];
+  return c;
+}
+function _hoursSince(iso, now){
+  var t=new Date(iso).getTime(); if(isNaN(t)) return 0;
+  return Math.max(0, ((now||new Date()).getTime() - t)/3600000);
+}
+function _fmtAge(h){ return h>=24 ? Math.floor(h/24)+'d' : Math.floor(h)+'h'; }
+
+/* When did the job ENTER its current status code? Checkpoint updates that log
+   the same code again don't count as progress — only a code change does. */
+function statusSince(j){
+  var log=(j&&j.statusLog)||[], cur=j&&j.status, since=null;
+  for (var i=log.length-1; i>=0; i--){
+    if (log[i].code!==cur) break;
+    since=log[i].time;
+  }
+  return since || (log.length ? log[log.length-1].time : (j&&j.dateIn) || null);
+}
+
+/* After-service notes too thin to teach the next mechanic anything. */
+var THIN_NOTE_RE = /^(ok(ay)?( na)?|done|tapos( na)?|good|goods|fixed|ayos( na)?|n\/?a|-+|\.+)[.! ]*$/i;
+function afterServiceThin(txt){
+  var t=String(txt||'').trim();
+  if (!t) return false;                         // missing is its own nudge / gate
+  return THIN_NOTE_RE.test(t) || t.length < nudgeCfg().thinNotesChars;
+}
+
+/* ---- The rules: pure, return a list. viewer = {role,isAdmin,staffIds} or null (sees all). */
+function computeNudges(now, viewer){
+  if (!S) return [];
+  now = now || new Date();
+  var cfg=nudgeCfg(), out=[];
+  function push(n){ out.push(n); }
+
+  // 1 · Estimates waiting on the customer
+  (S.estimates||[]).forEach(function(e){
+    if (e.status==='Converted' || e.status==='Cancelled') return;
+    var h = e.createdAt ? _hoursSince(e.createdAt, now)
+          : (e.date && e.date < todayISO(now) ? 24*daysBetween(e.date, todayISO(now)) : 0);
+    if (h < cfg.estimateHours || h > 14*24) return;   // older than 2 weeks = dead draft, not a nudge
+    push({ id:'est:'+e.id, kind:h>=24?'due':'soon', roles:['SA'], staff:[e.approvedSA].filter(Boolean),
+      text:(e.no||'Estimate')+' · '+(e.plate||'walang plate')+' — wala pang OK ang customer ('+_fmtAge(h)+')',
+      act:"go('estimate','"+e.id+"')", age:h });
+  });
+
+  // 2 · Jobs stuck in one status
+  (S.jobs||[]).forEach(function(j){
+    if (j.stage!=='Job Order' || !jobLive(j) || j.status==='C3') return;
+    var since=statusSince(j); if(!since) return;
+    var h=_hoursSince(since, now);
+    if (h < cfg.stuckHours) return;
+    push({ id:'stuck:'+j.id, kind:h>=cfg.stuckHours*3?'due':'soon', roles:['SV'], staff:(j.mechanicIds||[]).slice(),
+      text:j.no+' · '+(j.plate||'')+' — '+_fmtAge(h)+' nang naka-'+j.status+' ('+((STATUS[j.status]||'').split(',')[0])+'): i-update o ituloy',
+      act:"go('job','"+j.id+"')", age:h });
+  });
+
+  // 3 · Post Job Report waiting on after-service notes
+  (S.jobs||[]).forEach(function(j){
+    if (j.stage!=='Post Job Report' || !jobLive(j) || afterServiceDone(j)) return;
+    push({ id:'asn:'+j.id, kind:'due', roles:AFTER_SERVICE_ROLES.slice(), staff:[j.saId].filter(Boolean),
+      text:j.no+' · '+(j.plate||'')+' — kailangan ng after-service notes bago mag-billing',
+      act:"go('job','"+j.id+"')", age:0 });
+  });
+
+  // 4 · Thin notes on recent releases — coach while the job is fresh
+  var cutoff=todayISO(new Date(now.getTime()-cfg.thinNotesDays*86400000));
+  (S.jobs||[]).forEach(function(j){
+    if (j.stage!=='Released' || !jobLive(j)) return;
+    if (localDay(j.afterServiceAt||j.billedAt) < cutoff) return;
+    if (!afterServiceThin(j.afterServiceNotes)) return;
+    push({ id:'thin:'+j.id, kind:'low', roles:['SV'], staff:[],
+      text:j.no+' · '+(j.plate||'')+' — “'+String(j.afterServiceNotes).trim().slice(0,20)+'” lang ang notes: ilagay ang sira at ang ginawa',
+      act:"go('job','"+j.id+"')", age:0 });
+  });
+
+  // 5 · PMS due — draft the customer reminder
+  var horizon=todayISO(new Date(now.getTime()+cfg.pmsDays*86400000));
+  (S.vehicles||[]).forEach(function(v){
+    if (!v.nextServiceDate || v.nextServiceDate > horizon) return;
+    if (!pmsReminderState(v)) return;                       // only units we actually PMS'd
+    if (v.pmsRemindedFor===v.nextServiceDate) return;      // already sent for this due date
+    if (!String(v.contactNumber||'').trim()) return;
+    push({ id:'pms:'+v.id, kind:v.nextServiceDate<todayISO(now)?'due':'soon', roles:['SA','Secretary'], staff:[],
+      text:'I-text ang PMS reminder · '+v.plate+' ('+(v.make||'')+' '+(v.model||'')+') · due '+fmtDate(v.nextServiceDate),
+      act:"openPmsReminder('"+v.id+"')", age:0 });
+  });
+
+  if (viewer && !viewer.isAdmin && viewer.role!=='SV'){
+    out = out.filter(function(n){
+      return n.roles.indexOf(viewer.role)>-1 ||
+        (viewer.staffIds||[]).some(function(id){ return n.staff.indexOf(id)>-1; });
+    });
+  }
+  var rank={due:0,soon:1,low:2};
+  out.sort(function(a,b){ return (rank[a.kind]-rank[b.kind]) || (b.age-a.age); });
+  return out;
+}
+
+function nudgeViewer(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return null;
+  return { role:CURRENT_USER.role, isAdmin:!!CURRENT_USER.isAdmin,
+           staffIds:(typeof myStaffIds==='function') ? myStaffIds() : [] };
+}
+
+/* ---- Board strip ---------------------------------------------------------- */
+function nudgeStrip(){
+  if (!nudgesOn()) return '';
+  var list=computeNudges(new Date(), nudgeViewer());
+  if (!list.length) return '';
+  var MAX=8;
+  return '<div class="alertstrip nudgestrip"><span class="nudge-lab">⏰ Paalala</span>'+
+    list.slice(0,MAX).map(function(n){
+      return '<button class="alert a-'+n.kind+'" onclick="'+n.act+'">'+esc(n.text)+'</button>';
+    }).join('')+
+    (list.length>MAX ? '<span class="alert-more">+'+(list.length-MAX)+' more</span>' : '')+'</div>';
+}
+
+/* ---- PMS reminder: Taglish draft the SA copies into SMS / Viber / Messenger -- */
+function pmsReminderText(v, now){
+  now = now || new Date();
+  var who = String(v.contactPerson||v.owner||'').trim().split(/\s+/)[0] || '';
+  var unit = [v.year, v.make, v.model].filter(Boolean).join(' ');
+  var shop = (typeof BRANCH!=='undefined' && BRANCH && BRANCH.name) ? BRANCH.name : 'Basic by JMSI';
+  var over = v.nextServiceDate < todayISO(now);
+  var odoTxt = Number(v.nextServiceOdo)>0 ? ' o pag-abot ng '+num(v.nextServiceOdo)+' km' : '';
+  return 'Hi'+(who?' '+who:'')+'! Good day po from '+shop+'. '+
+    (over ? 'Paalala lang po na lampas na sa schedule ang PMS'
+          : 'Paalala lang po na malapit na ang PMS')+
+    ' ng inyong '+unit+' ('+v.plate+') — '+fmtDate(v.nextServiceDate)+odoTxt+'. '+
+    'Gusto n\'yo po bang mag-book ng schedule? Reply lang po dito. Salamat po!';
+}
+var _pmsRemCtx=null;
+function openPmsReminder(id){
+  var v=vehicleById(id); if(!v) return;
+  _pmsRemCtx=id;
+  openModal('PMS reminder — '+v.plate,
+    '<p class="muted small">Send to <b>'+esc(v.contactPerson||v.owner||'customer')+'</b> · '+esc(v.contactNumber||'')+'</p>'+
+    '<textarea id="pmsRemText" rows="6" style="width:100%">'+esc(pmsReminderText(v))+'</textarea>'+
+    '<div class="row gap mt8"><button class="btn sm" type="button" onclick="copyPmsReminder()">Copy message</button></div>'+
+    '<p class="muted small mt8">Tap <b>Mark as sent</b> once it’s out — the nudge clears until the next PMS is due.</p>',
+    { onOk:'markPmsReminderSent', okText:'Mark as sent', width:'520px' });
+}
+function copyPmsReminder(){
+  var el=document.getElementById('pmsRemText'); var t=el?el.value:'';
+  if (t && typeof navigator!=='undefined' && navigator.clipboard) navigator.clipboard.writeText(t);
+  toast('Copied');
+}
+function markPmsReminderSent(){
+  var v=vehicleById(_pmsRemCtx); _pmsRemCtx=null;
+  if (v){ markPmsReminded(v); persist(); toast('Marked as sent'); }
+  closeModal(); render();
+}
+function markPmsReminded(v){
+  v.pmsRemindedFor=v.nextServiceDate; v.pmsRemindedAt=new Date().toISOString();
+}
+
+/* ---- Node test exports ---------------------------------------------------- */
+if (typeof module!=='undefined' && module.exports){
+  Object.assign(module.exports, {
+    computeNudges:computeNudges, statusSince:statusSince, afterServiceThin:afterServiceThin,
+    nudgeStrip:nudgeStrip, nudgesOn:nudgesOn, pmsReminderText:pmsReminderText, markPmsReminded:markPmsReminded,
+    setBranchNudges:function(on){ BRANCH.nudges=!!on; }
   });
 }
 
