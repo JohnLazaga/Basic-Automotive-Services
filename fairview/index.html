@@ -635,6 +635,39 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 @media (max-width:900px){ .topbar{padding-top:calc(10px + env(safe-area-inset-top,0px))} }
 @media (pointer:coarse), (max-width:900px){ .content{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))} }
 @media print{ html::before{display:none} }
+
+/* ---- IDOL (part 26) ---- */
+#idol{position:fixed;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:90;display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
+#idol>*{pointer-events:auto}
+.idol-fab{position:relative;width:78px;height:78px;border-radius:50%;border:3px solid #F21717;background:#f2f2f5;padding:0;overflow:visible;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.25)}
+.idol-fab .idol-img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 8%;animation:idolBreathe 3.2s ease-in-out infinite}
+.idol-badge{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#1D1D1F;color:#fff;font:700 12px/22px -apple-system,Segoe UI,sans-serif;border:2px solid #fff}
+.idol-badge.hot{background:#F21717;animation:idolPulse 1.2s infinite}
+.idol-panel{width:340px;max-width:calc(100vw - 28px);background:#fff;border-radius:16px;box-shadow:0 16px 44px rgba(0,0,0,.28);overflow:hidden;animation:idolIn .25s ease-out}
+.idol-hd{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#1D1D1F;color:#fff}
+.idol-hd b{font-size:15px;letter-spacing:.04em}.idol-hd span{font-size:12px;opacity:.7;flex:1}
+.idol-x{background:none;border:0;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.idol-stage{position:relative;background:linear-gradient(#f4f4f7,#e9e9ee);height:200px;display:flex;justify-content:center;align-items:flex-end}
+.idol-big{height:200px;width:auto;animation:idolBreathe 3.2s ease-in-out infinite;transform-origin:50% 100%}
+.idol-img.pop{animation:idolPop .28s ease-out}
+.idol-fx{position:absolute;opacity:0;pointer-events:none}
+.fx-mad{top:22px;right:70px;width:26px;height:26px;background:radial-gradient(circle,#F21717 0 2px,transparent 3px);border:4px dashed #F21717;border-radius:50%}
+.fx-laugh{top:28px;left:60px;right:60px;height:30px;border-left:4px solid #FFC000;border-right:4px solid #FFC000;transform:skewX(-12deg)}
+.m-mad .fx-mad,.m-laugh .fx-laugh{opacity:1;animation:idolShake .3s infinite}
+.m-mad .idol-big{animation:idolShake .25s infinite}
+.m-laugh .idol-big{animation:idolHop .45s ease-in-out infinite}
+.idol-say{padding:12px 14px 6px;font-size:14px;line-height:1.45;color:var(--ink,#1D1D1F)}
+.idol-list{display:flex;flex-direction:column;gap:6px;padding:6px 14px;max-height:180px;overflow-y:auto}
+.idol-list .alert{text-align:left}
+.idol-ask{display:flex;gap:8px;padding:10px 14px 14px}
+.idol-ask input{flex:1;min-width:0}
+@keyframes idolBreathe{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+@keyframes idolPop{0%{transform:scale(.94);opacity:.6}100%{transform:scale(1);opacity:1}}
+@keyframes idolShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+@keyframes idolHop{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes idolPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes idolIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+@media print{#idol{display:none}}
 </style>
 </head>
 <body>
@@ -714,7 +747,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-11-30 · 3e3720e';
+var APP_VERSION = 'v1.3.0 · 2026-11-30 · 12ba1b1';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14341,6 +14374,134 @@ if (typeof module!=='undefined' && module.exports){
     nudgeStrip:nudgeStrip, nudgesOn:nudgesOn, pmsReminderText:pmsReminderText, markPmsReminded:markPmsReminded,
     setBranchNudges:function(on){ BRANCH.nudges=!!on; }
   });
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   PART 26 — IDOL: the shop assistant's face
+   ----------------------------------------------------------------------------
+   IDOL sits in the bottom-right corner of every signed-in screen. Right now he
+   delivers the Paalala (part 25); the company library, web research and VIN
+   lookups plug into the same panel later (spec: Project doc "IDOL - mechanics
+   librarian spec").
+
+   Character: CRD shirt stays (CRD = the character, Basic = the business).
+   Moods come from nine cut-out photos inlined at build time (src/idol/*.webp →
+   IDOL_IMG), only for branches with "idol": true in branches.json.
+
+   Mood rules
+     no nudges          → idle (winks now and then)
+     nudges             → explain
+     any overdue nudge  → mad  ("Boss naman!")
+     panel opens        → wave, then the mood
+     question asked     → think, then answer (laugh while the library isn't wired)
+   ========================================================================== */
+
+var IDOL_IMG = {};
+var IDOL = { open:false, tmp:null, say:null, tmr:null, wink:null };
+
+function idolOn(){
+  return typeof BRANCH!=='undefined' && !!BRANCH && BRANCH.idol===true && !!(IDOL_IMG && IDOL_IMG.idle);
+}
+function idolNudges(){
+  return (typeof nudgesOn==='function' && nudgesOn()) ? computeNudges(new Date(), nudgeViewer()) : [];
+}
+function idolMood(list){
+  if (!list.length) return 'idle';
+  return list.some(function(n){ return n.kind==='due'; }) ? 'mad' : 'explain';
+}
+function idolLine(mood, list){
+  var n=list.length;
+  if (mood==='mad')     return 'Boss naman! May '+n+' paalala ka, may overdue pa. Unahin natin \'yung pula.';
+  if (mood==='explain') return n===1 ? 'Isang paalala lang, boss. Silipin mo:' : 'May '+n+' paalala ka, boss. Eto sila:';
+  return 'Walang paalala. Ayos ang takbo, boss!';
+}
+function idolSrc(m){ return IDOL_IMG[m] || IDOL_IMG.idle; }
+
+/* Answers for the ask box until the library is wired (step 2). Honest: he says
+   what he can't do yet instead of making something up. */
+var IDOL_OBVIOUS = /(saan|paano|where|how).{0,20}(login|log in|mag-?log|menu|dashboard|board)/i;
+function idolReply(q, list){
+  q=String(q||'').trim();
+  if (!q) return { mood:'wink', say:'O, ano\'ng itatanong mo, boss?' };
+  if (IDOL_OBVIOUS.test(q)) return { mood:'mad', say:'Boss naman! Nasa menu sa kaliwa \'yan, nasa harap mo lang!' };
+  if (/paalala|reminder|nudge|gagawin|to ?do/i.test(q))
+    return list.length ? { mood:'explain', say:idolLine('explain', list) } : { mood:'thumbs', say:'Wala kang paalala ngayon, boss. Kape muna!' };
+  return { mood:'laugh', say:'Hahaha! Hindi pa ako nakakabit sa library ng mga job, boss. Malapit na! Sa ngayon, paalala muna ang hawak ko.' };
+}
+
+/* ---- DOM ----------------------------------------------------------------- */
+function idolMount(){
+  if (typeof document==='undefined') return;
+  var el=document.getElementById('idol');
+  if (!idolOn() || !document.querySelector('.topbar')){ if(el && el.parentNode) el.parentNode.removeChild(el); return; }
+  if (!el){ el=document.createElement('div'); el.id='idol'; document.body.appendChild(el); }
+  var list=idolNudges(), base=idolMood(list), m=IDOL.tmp||base;
+  var fab='<button class="idol-fab" type="button" aria-label="IDOL" onclick="idolToggle()">'+
+    '<img class="idol-img" alt="" src="'+idolSrc(m)+'">'+
+    (list.length ? '<span class="idol-badge'+(base==='mad'?' hot':'')+'">'+list.length+'</span>' : '')+'</button>';
+  var panel='';
+  if (IDOL.open){
+    panel='<div class="idol-panel" role="dialog" aria-label="IDOL">'+
+      '<div class="idol-hd"><b>IDOL</b><span>Basic by JMSI</span><button type="button" class="idol-x" aria-label="Isara" onclick="idolToggle()">×</button></div>'+
+      '<div class="idol-stage m-'+m+'"><img class="idol-img idol-big" alt="IDOL" src="'+idolSrc(m)+'">'+
+        '<i class="idol-fx fx-mad"></i><i class="idol-fx fx-laugh"></i></div>'+
+      '<div class="idol-say">'+esc(IDOL.say || idolLine(base, list))+'</div>'+
+      (list.length ? '<div class="idol-list">'+list.slice(0,6).map(function(n){
+          return '<button class="alert a-'+n.kind+'" onclick="idolToggle();'+n.act+'">'+esc(n.text)+'</button>'; }).join('')+
+        (list.length>6?'<span class="alert-more">+'+(list.length-6)+' pa</span>':'')+'</div>' : '')+
+      '<form class="idol-ask" onsubmit="return idolAsk(event)"><input id="idolQ" autocomplete="off" placeholder="Magtanong kay IDOL…">'+
+      '<button class="btn sm" type="submit">Tanong</button></form></div>';
+  }
+  el.innerHTML=panel+fab;
+  idolWinkLoop();
+}
+function idolPaint(m){
+  if (typeof document==='undefined') return;
+  var src=idolSrc(m);
+  Array.prototype.forEach.call(document.querySelectorAll('#idol .idol-img'), function(img){
+    if (img.getAttribute('src')!==src){ img.setAttribute('src', src); img.classList.remove('pop'); void img.offsetWidth; img.classList.add('pop'); }
+  });
+  var st=document.querySelector('#idol .idol-stage'); if(st) st.className='idol-stage m-'+m;
+}
+function idolFor(m, ms, then){
+  clearTimeout(IDOL.tmr); IDOL.tmp=m; idolPaint(m);
+  IDOL.tmr=setTimeout(function(){ IDOL.tmp=null; if(then) then(); else idolPaint(idolMood(idolNudges())); }, ms);
+}
+function idolToggle(){
+  IDOL.open=!IDOL.open; IDOL.say=null;
+  idolMount();
+  if (IDOL.open) idolFor('wave', 1300);
+}
+function idolAsk(ev){
+  if (ev && ev.preventDefault) ev.preventDefault();
+  var inp=document.getElementById('idolQ'), q=inp?inp.value:'';
+  var r=idolReply(q, idolNudges());
+  IDOL.say='Teka, sisilipin ko…'; idolMount();
+  idolFor('think', 1400, function(){
+    IDOL.say=r.say; idolMount(); idolFor(r.mood, 3200);
+  });
+  return false;
+}
+function idolWinkLoop(){
+  if (IDOL.wink || typeof setInterval==='undefined' || typeof document==='undefined') return;
+  IDOL.wink=setInterval(function(){
+    if (!document.getElementById('idol') || IDOL.tmp) return;
+    if (idolMood(idolNudges())!=='mad' && Math.random()<0.5) idolFor('wink', 650);
+  }, 9000);
+}
+
+/* Re-mount after every screen render so the badge and mood stay current. */
+if (typeof render==='function'){
+  var _renderBeforeIdol = render;
+  render = function(){ var r=_renderBeforeIdol.apply(this, arguments); idolMount(); return r; };
+}
+
+if (typeof module!=='undefined' && module.exports){
+  Object.assign(module.exports, { idolOn:idolOn, idolMood:idolMood, idolLine:idolLine, idolReply:idolReply,
+    setBranchIdol:function(on){ BRANCH.idol=!!on; } });
 }
 
 </script>
