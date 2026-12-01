@@ -453,7 +453,8 @@ a.lnk{color:var(--brand);cursor:pointer;font-weight:600}
 
 /* ---- Toast ---- */
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:#1d1d1f;color:#fff;padding:11px 20px;border-radius:12px;font-size:13.5px;font-weight:500;box-shadow:var(--sh-2);opacity:0;transition:.3s;z-index:200}
-.toast.show{opacity:1;transform:translateX(-50%)} .toast.err{background:var(--brand-dark)}
+.toast.show{opacity:1;transform:translateX(-50%)} .toast.err{background:var(--brand-dark)} .toast.warn{background:#8a5a00}
+.slowchip{color:#b26a00;border-color:#FFC000}
 
 /* ---- Portal (customer-facing, mobile) ---- */
 .portal,.portal-frame .portal{max-width:420px;margin:0 auto;padding:18px 16px 40px}
@@ -774,7 +775,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · 323129d';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · 1cc73b2';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -1707,6 +1708,7 @@ function topbarHTML(){
       '<button class="iconbtn" id="themeBtn" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">'+(THEME==='dark'?'☀':'☾')+'</button>'+
       ((typeof cloudOn==='function' && cloudOn() && FB && FB.user)
         ? ((typeof ownerLinkHTML==='function') ? ownerLinkHTML(IS_OWNER, inOwnerFrame(), (typeof BRANCH!=='undefined'&&BRANCH&&BRANCH.slug)||'') : '')+
+          '<span id="slowChip">'+((typeof slowChipHTML==='function' && IS_OWNER) ? slowChipHTML(SLOW.list) : '')+'</span>'+
           (CURRENT_USER ? '<span class="rolebadge'+(CURRENT_USER.isAdmin?' admin':'')+'">'+esc(CURRENT_USER.isAdmin?'Admin':roleLabel(CURRENT_USER.role))+'</span>' : '')+
           '<span class="userchip" id="userChip" title="Signed in">'+esc(FB.user.email||'')+'</span>'+
           '<button class="iconbtn" onclick="doLogout()" title="Sign out" aria-label="Sign out">⎋</button>'
@@ -2098,17 +2100,30 @@ function jobPerformedPms(j){
   return (j.lines||[]).some(function(l){ return !!l && l.type==='labor' && l.ref===PMS_LABOR_ID; });
 }
 /* True when at least one released job on this vehicle performed a PMS. */
-function vehiclePmsPerformed(v){
+/* Cars that had a released PMS job, by vehicle id and by plate — built ONCE by a
+   loop over many vehicles and passed in (2026-12-01: searching every job per car
+   cost ~1.1 s per board/IDOL redraw at Fairview: 551 cars × 1,566 jobs). */
+function pmsPerformedIndex(){
+  var ids={}, plates={};
+  (S.jobs||[]).forEach(function(j){
+    if (j.stage!=='Released' || !jobPerformedPms(j)) return;
+    if (j.vehicleId) ids[j.vehicleId]=1;
+    var p=String(j.plate||'').toUpperCase(); if (p) plates[p]=1;
+  });
+  return { ids:ids, plates:plates };
+}
+function vehiclePmsPerformed(v, idx){
   if(!v) return false;
   var plate=String(v.plate||'').toUpperCase();
+  if (idx) return !!(idx.ids[v.id] || (plate && idx.plates[plate]));
   return (S.jobs||[]).some(function(j){
     return j.stage==='Released' && jobPerformedPms(j) &&
       (j.vehicleId===v.id || (plate && String(j.plate||'').toUpperCase()===plate));
   });
 }
 /* 'due' (date passed) · 'soon' (within 14 days) · '' (nothing to show). */
-function pmsReminderState(v){
-  if(!v || !v.nextServiceDate || !vehiclePmsPerformed(v)) return '';
+function pmsReminderState(v, idx){
+  if(!v || !v.nextServiceDate || !vehiclePmsPerformed(v, idx)) return '';
   if(v.nextServiceDate < todayISO()) return 'due';
   if(v.nextServiceDate <= todayISO(new Date(Date.now()+14*86400000))) return 'soon';
   return '';
@@ -2130,8 +2145,9 @@ function dismissPmsReminder(id){
 function alertStrip(){
   var alerts=[];
   // PMS reminders — only units where a PMS was actually performed (see above)
+  var pidx=pmsPerformedIndex();
   S.vehicles.forEach(function(v){
-    var st=pmsReminderState(v); if(!st) return;
+    var st=pmsReminderState(v, pidx); if(!st) return;
     alerts.push({ kind:st, text:(st==='due'?'PMS overdue':'PMS due soon')+': '+v.plate+' ('+v.make+' '+v.model+') · '+fmtDate(v.nextServiceDate),
       act:"go('vehicle','"+v.id+"')", dismiss:"dismissPmsReminder('"+v.id+"')" });
   });
@@ -4959,8 +4975,9 @@ function vehLastServiceOdo(v){
 function vehBodyHTML(){
   var list=S.vehicles.filter(vehMatch);
   if(!list.length) return emptyState(VEH_Q? 'No vehicles match “'+esc(VEH_Q)+'”.' : 'No vehicles.');
+  var pidx=pmsPerformedIndex();
   var rows=list.map(function(v){
-    var st = pmsReminderState(v);   // chips only for units whose PMS was actually performed
+    var st = pmsReminderState(v, pidx);   // chips only for units whose PMS was actually performed
     return '<tr onclick="go(\'vehicle\',\''+v.id+'\')"><td><b>'+esc(v.plate)+'</b></td><td>'+esc(v.owner)+'</td>'+
       '<td>'+esc((v.year+' '+v.make+' '+v.model).trim()+(v.variant?' '+v.variant:''))+'</td><td class="r">'+odo(vehLastServiceOdo(v))+'</td>'+
       '<td>'+(v.nextServiceDate? (st==='due'?chip('Overdue','due'):st==='soon'?chip('Due soon','gold'):fmtDate(v.nextServiceDate)) : '—')+'</td></tr>';
@@ -7806,7 +7823,7 @@ if (typeof module!=='undefined' && module.exports){
     can:can, routeAllowed:routeAllowed, setCurrentUser:function(u){ CURRENT_USER=u; },
     clearDataBlockers:clearDataBlockers,
     commissionTable:commissionTable, jobLaborCommission:jobLaborCommission, jobLaborCommissionMap:jobLaborCommissionMap, jobLaborCommissionMapAll:jobLaborCommissionMapAll, laborTotal:laborTotal,
-    jobPerformedPms:jobPerformedPms, vehiclePmsPerformed:vehiclePmsPerformed, pmsReminderState:pmsReminderState,
+    jobPerformedPms:jobPerformedPms, vehiclePmsPerformed:vehiclePmsPerformed, pmsReminderState:pmsReminderState, pmsPerformedIndex:pmsPerformedIndex,
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
@@ -14205,6 +14222,7 @@ function ownerCheck(){
   if (typeof FB==='undefined' || !FB || !FB.user) return;
   isOwnerEmail(FB.user.email).then(function(yes){
     if (yes!==IS_OWNER){ IS_OWNER=yes; if (typeof render==='function') render(); }
+    if (yes && typeof slowWatch==='function') slowWatch();   // owner hears about slow moments (part28)
   });
 }
 
@@ -14315,9 +14333,10 @@ function computeNudges(now, viewer){
 
   // 5 · PMS due — draft the customer reminder
   var horizon=todayISO(new Date(now.getTime()+cfg.pmsDays*86400000));
+  var pidx=pmsPerformedIndex();                              // once, not all jobs per car
   (S.vehicles||[]).forEach(function(v){
     if (!v.nextServiceDate || v.nextServiceDate > horizon) return;
-    if (!pmsReminderState(v)) return;                       // only units we actually PMS'd
+    if (!pmsReminderState(v, pidx)) return;                       // only units we actually PMS'd
     if (v.pmsRemindedFor===v.nextServiceDate) return;      // already sent for this due date
     if (!String(v.contactNumber||'').trim()) return;
     push({ id:'pms:'+v.id, kind:v.nextServiceDate<todayISO(now)?'due':'soon', roles:['SA','Secretary'], staff:[],
@@ -14971,6 +14990,160 @@ if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { libEntry:libEntry, libSearch:libSearch, libConcepts:libConcepts, libTipsFor:libTipsFor,
     libAddTip:libAddTip, libDecideTip:libDecideTip, libPendingTips:libPendingTips, libWebLinks:libWebLinks, libAllEntries:libAllEntries,
     libPublish:libPublish, libCard:libCard, libEntryDetail:libEntryDetail, libCanOpenReal:libCanOpenReal, libRealJobHtml:libRealJobHtml, LIB:LIB });
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   Slow moments are written down and the owner is told (John 2026-12-01:
+   "notify me when app is slow just like what Janice is doing").
+
+   Same idea as Janice's slow-log: the browser times its own work and keeps only
+   the slow ones. Here that is (1) a screen redraw — every save from any device
+   redraws the open screen, so a slow redraw is felt by everyone — and (2) the
+   first load of the shop's data after sign-in. Each slow moment goes to the
+   top-level `slowlog` collection with the branch, what was slow, how long, the
+   screen, the role, the connection and the app version. No customer data, no
+   names. Staff can only add; only the owner reads (firestore.rules).
+
+   The owner, signed in, gets a toast the moment a new one lands and a ⚠ chip in
+   the top bar with the last 24 hours (click → list).
+   ========================================================================== */
+var SLOW_LIMITS = { screen: 1500, load: 15000 };
+var SLOW = { q: [], timer: null, sent: 0, max: 20, unsub: null, seen: null, list: [] };
+
+function slowShouldLog(kind, ms){
+  var lim = SLOW_LIMITS[kind];
+  return !!lim && typeof ms==='number' && ms >= lim;
+}
+/* What gets stored — only these keys (firestore.rules lists the same ones). */
+function slowEntry(kind, what, ms, ctx){
+  ctx = ctx || {};
+  return {
+    branch: String(ctx.branch||'main').slice(0,20),
+    kind: String(kind).slice(0,10),
+    what: String(what||'').slice(0,60),
+    ms: Math.round(ms),
+    role: String(ctx.role||'').slice(0,12),
+    net: String(ctx.net||'').slice(0,40),
+    online: ctx.online!==false,
+    ver: String(ctx.ver||'').slice(0,60),
+    at: String(ctx.at||new Date().toISOString()).slice(0,30)
+  };
+}
+function _slowCtx(){
+  var c = (typeof navigator!=='undefined' && navigator.connection) || {};
+  return {
+    branch: (typeof branchId==='function') ? branchId() : 'main',
+    role: (typeof CURRENT_USER!=='undefined' && CURRENT_USER) ? (CURRENT_USER.isAdmin ? 'Admin' : (CURRENT_USER.role||'')) : '',
+    net: [c.effectiveType, c.downlink && c.downlink+'Mbps', c.rtt && c.rtt+'ms'].filter(Boolean).join(' '),
+    online: (typeof navigator!=='undefined') ? navigator.onLine!==false : true,
+    ver: (typeof APP_VERSION!=='undefined') ? APP_VERSION : ''
+  };
+}
+function slowNote(kind, what, ms){
+  if (!slowShouldLog(kind, ms)) return false;
+  if (SLOW.sent + SLOW.q.length >= SLOW.max) return false;   // a bad session can't flood the log
+  SLOW.q.push(slowEntry(kind, what, ms, _slowCtx()));
+  _slowFlushSoon();
+  return true;
+}
+function _slowFlushSoon(){
+  if (SLOW.timer || typeof setTimeout==='undefined') return;
+  SLOW.timer = setTimeout(function(){
+    SLOW.timer = null;
+    if (typeof FB==='undefined' || !FB || !FB.ready || !FB.user || !FB.db) return;   // kept for the next one
+    var items = SLOW.q.splice(0, SLOW.q.length);
+    items.forEach(function(it){
+      SLOW.sent++;
+      FB.db.collection('slowlog').add(it).catch(function(e){ console.warn('slowlog', e && e.message); });
+    });
+  }, 3000);
+}
+
+/* Time every screen redraw. Wraps render() once; the work itself is untouched. */
+function slowWrapRender(){
+  if (typeof render!=='function' || render._slow) return;
+  var inner = render;
+  var wrapped = function(){
+    var t0 = (typeof performance!=='undefined') ? performance.now() : Date.now();
+    var r = inner.apply(this, arguments);
+    var ms = ((typeof performance!=='undefined') ? performance.now() : Date.now()) - t0;
+    if (ms >= SLOW_LIMITS.screen) slowNote('screen', (typeof ROUTE!=='undefined' && ROUTE.view) || '', ms);
+    return r;
+  };
+  wrapped._slow = true;
+  render = wrapped;
+}
+/* Time the first load of the shop's data after sign-in. */
+function slowWrapLoad(){
+  if (typeof cloudLoadAll!=='function' || cloudLoadAll._slow) return;
+  var inner = cloudLoadAll;
+  var wrapped = function(){
+    var t0 = (typeof performance!=='undefined') ? performance.now() : Date.now();
+    var p = inner.apply(this, arguments);
+    var done = function(){ slowNote('load', 'shop data', ((typeof performance!=='undefined') ? performance.now() : Date.now()) - t0); };
+    if (p && typeof p.then==='function') p.then(done, function(){});
+    return p;
+  };
+  wrapped._slow = true;
+  cloudLoadAll = wrapped;
+}
+
+/* ---- Owner side ---------------------------------------------------------- */
+var SLOW_SHOP = { main:'Fairview', commonwealth:'Commonwealth', sudipen:'Sudipen', sandbox:'Sandbox' };
+function slowLine(e){
+  var s = Math.round((e.ms||0)/100)/10;
+  var what = e.kind==='load' ? 'loading shop data' : 'redrawing '+(e.what||'a screen');
+  return (SLOW_SHOP[e.branch]||e.branch)+' · '+s+' s '+what+(e.role?' ('+e.role+')':'')+(e.online===false?' · offline':'')+(e.net?' · '+e.net:'');
+}
+/* Only one window per owner gets the toasts: the plain app, or the Fairview
+   frame inside the /owner/ page (all four frames there would toast four times). */
+function slowWatchHere(isOwner, inFrame, branch){
+  return !!isOwner && (!inFrame || branch==='main');
+}
+function slowChipHTML(list){
+  if (!list || !list.length) return '';
+  return '<button class="btn sm ghost slowchip" onclick="slowShowList()" title="Slow moments in the last 24 hours">⚠ '+list.length+' slow</button>';
+}
+function slowWatch(){
+  if (SLOW.unsub || typeof FB==='undefined' || !FB || !FB.db) return;
+  if (!slowWatchHere(typeof IS_OWNER!=='undefined' && IS_OWNER, typeof inOwnerFrame==='function' && inOwnerFrame(), (typeof branchId==='function') ? branchId() : 'main')) return;
+  var since = new Date(Date.now() - 24*3600*1000).toISOString();
+  SLOW.unsub = FB.db.collection('slowlog').where('at','>=',since).onSnapshot(function(snap){
+    var first = SLOW.seen===null; SLOW.seen = SLOW.seen || {};
+    var list = [];
+    snap.docs.forEach(function(d){
+      var e = d.data(); list.push(e);
+      if (!SLOW.seen[d.id]){ SLOW.seen[d.id]=1; if (!first && typeof toast==='function') toast('⚠ App slow — '+slowLine(e), 'warn'); }
+    });
+    list.sort(function(a,b){ return a.at<b.at?1:-1; });
+    SLOW.list = list;
+    var el = (typeof document!=='undefined') && document.getElementById('slowChip');
+    if (el) el.innerHTML = slowChipHTML(list);
+  }, function(e){ console.warn('slowlog watch', e && e.message); });
+}
+function slowShowList(){
+  var rows = SLOW.list.slice(0,100).map(function(e){
+    return '<div class="lib-d-row"><b>'+esc(String(e.at||'').slice(5,16).replace('T',' '))+'</b> '+esc(slowLine(e))+'</div>';
+  }).join('') || '<div class="muted">Nothing slow in the last 24 hours.</div>';
+  openModal('Slow moments — last 24 hours',
+    '<div class="muted" style="margin-bottom:8px">Screens taking over '+(SLOW_LIMITS.screen/1000)+' s to redraw, or shop data taking over '+(SLOW_LIMITS.load/1000)+' s to load.</div>'+rows);
+}
+
+slowWrapRender();
+slowWrapLoad();
+
+if (typeof module!=='undefined' && module.exports){
+  module.exports.slowShouldLog = slowShouldLog;
+  module.exports.slowEntry = slowEntry;
+  module.exports.slowNote = slowNote;
+  module.exports.slowLine = slowLine;
+  module.exports.slowWatchHere = slowWatchHere;
+  module.exports.slowChipHTML = slowChipHTML;
+  module.exports.SLOW = SLOW;
+  module.exports.SLOW_LIMITS = SLOW_LIMITS;
 }
 
 </script>
