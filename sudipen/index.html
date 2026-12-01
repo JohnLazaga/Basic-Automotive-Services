@@ -774,7 +774,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · 0e65a70';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · b5ac60f';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14918,10 +14918,15 @@ function libCanOpenReal(user, owner){
 }
 /* The printable Job Order, with the other shop's staff and bay names. S.staff /
    S.bays are swapped only for this synchronous render, then put back. */
-function libRealJobHtml(j, staff, bays){
-  var ks=S.staff, kb=S.bays;
-  try { S.staff=staff||[]; S.bays=bays||[]; return docJobOrder(j); }
-  finally { S.staff=ks; S.bays=kb; }
+function libRealJobHtml(j, staff, bays, shopName){
+  var ks=S.staff, kb=S.bays, kh=S.shop;
+  try {
+    S.staff=staff||[]; S.bays=bays||[];
+    // Head it with the OTHER shop; this shop's address and TIN don't belong on it.
+    S.shop=Object.assign({}, kh, { name:'Basic by JMSI - '+(shopName||''), legal:'', address:'Read-only copy from '+(shopName||'another branch'), contact:'', tin:'' });
+    return docJobOrder(j);
+  }
+  finally { S.staff=ks; S.bays=kb; S.shop=kh; }
 }
 function libOpenRealJob(b, id){
   if (!libCanOpenReal()){ toast('Para sa admin at owner lang ito'); return; }
@@ -14939,7 +14944,8 @@ function libOpenRealJob(b, id){
   ]).then(function(r){
     if (!r[0].exists){ toast('Wala na ang job order na ito sa branch na iyon','err'); return; }
     var j=r[0].data(); j.id=j.id||id;
-    var html=libRealJobHtml(j, r[1], r[2]);
+    var e0=libAllEntries().find(function(x){ return x.b===b && x.id===id; })||{};
+    var html=libRealJobHtml(j, r[1], r[2], e0.bn||b);
     openModal('Job order '+(j.no||'')+' · '+b+' (basahin lang)',
       '<iframe class="lib-real" srcdoc="'+attr(html)+'"></iframe>', { width:'900px' });
   }, function(e){ toast('Hindi mabuksan: '+(e&&e.message||e),'err'); });
