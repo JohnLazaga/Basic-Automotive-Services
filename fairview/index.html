@@ -774,7 +774,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · b5ac60f';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · a42f012';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14667,7 +14667,7 @@ function libEntry(j){
      never a plate, owner, contact, price, amount or a status-log note (notes
      name customers). Status = only the moments the code changed, last 30. */
   var st=[]; (j.statusLog||[]).forEach(function(x){
-    if (x && x.code && (!st.length || st[st.length-1][0]!==x.code)) st.push([String(x.code), String(x.time||'')]);
+    if (x && x.code && (!st.length || st[st.length-1].c!==x.code)) st.push({ c:String(x.code), t:String(x.time||'') });
   });
   var wh={}; (j.workLog||[]).forEach(function(w){
     var a=new Date(w.start).getTime(), b=new Date(w.end).getTime(); if(!(b>a)) return;
@@ -14684,8 +14684,8 @@ function libEntry(j){
     ins:{ fuel:String(insp.fuel||'').slice(0,20), lights:String(insp.lights||'').slice(0,120),
           cond:String(insp.condition||'').slice(0,300), road:!!(insp.roadTest||insp.testDrive===true) },
     st:st.slice(-30),
-    aw:(j.addlWork||[]).filter(function(a){ return a && a.desc; }).slice(0,10).map(function(a){ return [String(a.desc).slice(0,120), !!a.approved]; }),
-    wh:Object.keys(wh).map(function(k){ return [k, Math.round(wh[k]*10)/10]; }),
+    aw:(j.addlWork||[]).filter(function(a){ return a && a.desc; }).slice(0,10).map(function(a){ return { d:String(a.desc).slice(0,120), ok:!!a.approved }; }),
+    wh:Object.keys(wh).map(function(k){ return { n:k, h:Math.round(wh[k]*10)/10 }; }),
     sn:libStaffNames(j) };
 }
 /* Names only (never commission or rates) of the people on the job, so another
@@ -14877,10 +14877,10 @@ function libEntryDetail(e, canReal){
   var insTxt=[ins.fuel?'Fuel '+esc(typeof fmtFuel==='function'?fmtFuel(ins.fuel):ins.fuel):'', ins.lights?'Ilaw sa dash: '+esc(ins.lights):'',
               ins.cond?esc(ins.cond):'', ins.road?'Road test: pinayagan':''].filter(Boolean).join('<br>');
   var stTxt=(e.st||[]).length ? '<ol class="lib-st">'+e.st.map(function(x){
-      var lab=(typeof STATUS!=='undefined' && STATUS[x[0]]) ? STATUS[x[0]] : '';
-      return '<li><b>'+esc(x[0])+'</b> '+esc(lab)+(x[1]?' <span class="muted">· '+esc(fmtDateTimeSafe(x[1]))+'</span>':'')+'</li>'; }).join('')+'</ol>' : '';
-  var awTxt=(e.aw||[]).length ? '<ul>'+e.aw.map(function(a){ return '<li>'+esc(a[0])+(a[1]?' <span class="muted">(inaprubahan)</span>':' <span class="muted">(hindi ginawa)</span>')+'</li>'; }).join('')+'</ul>' : '';
-  var whTxt=(e.wh||[]).map(function(w){ return esc(w[0])+' '+w[1]+' h'; }).join(', ');
+      var lab=(typeof STATUS!=='undefined' && STATUS[x.c]) ? STATUS[x.c] : '';
+      return '<li><b>'+esc(x.c)+'</b> '+esc(lab)+(x.t?' <span class="muted">· '+esc(fmtDateTimeSafe(x.t))+'</span>':'')+'</li>'; }).join('')+'</ol>' : '';
+  var awTxt=(e.aw||[]).length ? '<ul>'+e.aw.map(function(a){ return '<li>'+esc(a.d)+(a.ok?' <span class="muted">(inaprubahan)</span>':' <span class="muted">(hindi ginawa)</span>')+'</li>'; }).join('')+'</ul>' : '';
+  var whTxt=(e.wh||[]).map(function(w){ return esc(w.n)+' '+w.h+' h'; }).join(', ');
   return '<div class="lib-detail">'+
     '<p class="muted small">Job order galing sa ibang branch ('+esc(e.bn||e.b)+'): basahin lang. Walang pangalan ng customer, plaka, contact o presyo.</p>'+
     row('Sasakyan', esc(veh||'—'))+
