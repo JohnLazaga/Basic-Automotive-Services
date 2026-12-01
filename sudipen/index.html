@@ -762,7 +762,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · d957e05';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · b16eee6';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14609,7 +14609,7 @@ if (typeof module!=='undefined' && module.exports){
    offers Google / YouTube with the car and symptom already typed.
    ========================================================================== */
 
-var LIB = { shared:[], tips:[], loadedAt:0, loading:null, published:false, err:null };
+var LIB = { shared:[], tips:[], loadedAt:0, loading:null, published:false, publishing:false, pubErr:null, err:null };
 var LIB_TTL_MS = 10*60*1000;
 
 /* Word groups: any word in a group finds the others. Add shop words here. */
@@ -14743,7 +14743,7 @@ function libWebLinks(q, res){
 function libCloudReady(){ return typeof cloudOn==='function' && cloudOn() && typeof FB!=='undefined' && FB && FB.db && FB.user; }
 function libLoad(force){
   if (!libCloudReady()) return Promise.resolve();
-  if (!force && LIB.loadedAt && Date.now()-LIB.loadedAt < LIB_TTL_MS) return Promise.resolve();
+  if (!force && LIB.loadedAt && Date.now()-LIB.loadedAt < LIB_TTL_MS) { libPublish(); return Promise.resolve(); }
   if (LIB.loading) return LIB.loading;
   LIB.loading = Promise.all([
     FB.db.collection('library').get().then(function(snap){
@@ -14759,20 +14759,32 @@ function libLoad(force){
   return LIB.loading;
 }
 /* Push this branch's released jobs that the shared copy doesn't have (or has
-   stale) — once per session, only the months that changed. */
-function libPublish(){
-  if (LIB.published || !libCloudReady()) return;
-  LIB.published=true;
+   stale) — once per session, only the months that changed.
+   Marked done only after every write lands (2026-12-01: Commonwealth sent
+   nothing — IDOL loaded the library before the shop's jobs had arrived, and the
+   old code marked it done anyway). No local jobs yet, or a refused write → not
+   done, so the next IDOL open tries again. `write` is for the tests. */
+function libPublish(write){
+  if (LIB.published || LIB.publishing) return Promise.resolve(false);
+  if (!write){
+    if (!libCloudReady()) return Promise.resolve(false);
+    write=function(id, data){ return FB.db.collection('library').doc(id).set(data, { merge:true }); };
+  }
+  var local=libLocalEntries();
+  if (!local.length) return Promise.resolve(false);
   var have={}; (LIB.shared||[]).forEach(function(e){ if(e.b===branchId()) have[e.id]=JSON.stringify(e); });
   var byMonth={};
-  libLocalEntries().forEach(function(e){
+  local.forEach(function(e){
     if (have[e.id]===JSON.stringify(e)) return;
     var mo=String(e.d||'').slice(0,7) || 'undated';
     (byMonth[mo]=byMonth[mo]||{})[e.id]=e;
   });
-  Object.keys(byMonth).forEach(function(mo){
-    try{ FB.db.collection('library').doc(branchId()+'_'+mo).set({ branch:branchId(), month:mo, entries:byMonth[mo] }, { merge:true }); }catch(e){}
-  });
+  LIB.publishing=true;
+  return Promise.all(Object.keys(byMonth).map(function(mo){
+    return Promise.resolve().then(function(){ return write(branchId()+'_'+mo, { branch:branchId(), month:mo, entries:byMonth[mo] }); });
+  })).then(function(){ LIB.published=true; LIB.pubErr=null; return true; },
+           function(e){ LIB.pubErr=String(e&&e.message||e); return false; })
+    .then(function(r){ LIB.publishing=false; return r; });
 }
 
 /* ---- Tips ---------------------------------------------------------------- */
@@ -14822,7 +14834,7 @@ function libTipCard(t){
 if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { libEntry:libEntry, libSearch:libSearch, libConcepts:libConcepts, libTipsFor:libTipsFor,
     libAddTip:libAddTip, libDecideTip:libDecideTip, libPendingTips:libPendingTips, libWebLinks:libWebLinks, libAllEntries:libAllEntries,
-    LIB:LIB });
+    libPublish:libPublish, LIB:LIB });
 }
 
 </script>
