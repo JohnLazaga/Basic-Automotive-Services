@@ -774,7 +774,7 @@ var BRANCH = {"id":"commonwealth","slug":"commonwealth","name":"Basic by JMSI �
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · a42f012';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · 323129d';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14661,7 +14661,12 @@ function libEntry(j){
   var qty=function(l){ var q=Number(l.qty)||0; return q>1 ? ' ×'+(Math.round(q*100)/100) : ''; };
   (j.lines||[]).forEach(function(l){
     if(l.type==='labor') lab.push(String(l.desc||'').slice(0,80)+qty(l));
-    else if(l.type==='part') par.push(String(l.desc||'').slice(0,80)+qty(l));
+    else if(l.type==='part'){
+      // SKU first (John, 2026-12-01) — from the line, else the catalog part it points to.
+      var p=(l.ref && typeof partById==='function') ? partById(l.ref) : null;
+      var sku=String(l.sku || (p && (p.sku||p.partNo)) || '').trim().slice(0,40);
+      par.push((sku ? sku+' · ' : '')+String(l.desc||'').slice(0,80)+qty(l));
+    }
   });
   /* A (2026-12-01): enough for another shop to read the job like a job order —
      never a plate, owner, contact, price, amount or a status-log note (notes
@@ -14853,9 +14858,9 @@ function libCard(r){
   var veh=[e.year,e.make,e.model,e.variant].filter(Boolean).join(' ');
   var head=esc(e.no)+' · '+esc(e.bn||e.b)+(e.d?' · '+esc(fmtDate(e.d)):'');
   var safe=function(x){ return String(x||'').replace(/[^\w-]/g,''); };
-  // Own shop → the real job order. Another shop's job orders stay with that shop,
-  // so its card opens a read-only summary of what the library holds (2026-12-01).
-  var click = own ? 'idolToggle();go(\'job\',\''+safe(e.id)+'\')' : 'libOpenEntry(\''+safe(e.b)+'\',\''+safe(e.id)+'\')';
+  // Every card opens the summary window first, own shop too (John, 2026-12-01):
+  // read it, then open the job order, or close it and pick another — IDOL keeps its results.
+  var click = 'libOpenEntry(\''+safe(e.b)+'\',\''+safe(e.id)+'\')';
   return '<div class="lib-card '+(own?'own':'other')+'" onclick="'+click+'">'+
     '<div class="lib-h"><b>'+esc(veh||'—')+'</b><span>'+head+'</span></div>'+
     (e.c?'<div><i>Reklamo:</i> '+esc(e.c)+'</div>':'')+
@@ -14868,7 +14873,7 @@ function libCard(r){
   '</div>';
 }
 /* Read-only summary of another shop's job, from its library entry. */
-function libEntryDetail(e, canReal){
+function libEntryDetail(e, canReal, own){
   var veh=[e.year,e.make,e.model,e.variant].filter(Boolean).join(' ');
   var row=function(k,v){ return v ? '<div class="lib-d-row"><i>'+k+'</i><div>'+v+'</div></div>' : ''; };
   var list=function(a){ return (a&&a.length) ? '<ul>'+a.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>' : ''; };
@@ -14882,7 +14887,8 @@ function libEntryDetail(e, canReal){
   var awTxt=(e.aw||[]).length ? '<ul>'+e.aw.map(function(a){ return '<li>'+esc(a.d)+(a.ok?' <span class="muted">(inaprubahan)</span>':' <span class="muted">(hindi ginawa)</span>')+'</li>'; }).join('')+'</ul>' : '';
   var whTxt=(e.wh||[]).map(function(w){ return esc(w.n)+' '+w.h+' h'; }).join(', ');
   return '<div class="lib-detail">'+
-    '<p class="muted small">Job order galing sa ibang branch ('+esc(e.bn||e.b)+'): basahin lang. Walang pangalan ng customer, plaka, contact o presyo.</p>'+
+    (own ? '<p class="muted small">Job order dito sa '+esc(e.bn||e.b)+'. Pindutin ang <b>Buksan ang job order</b> para sa buong detalye.</p>'
+         : '<p class="muted small">Job order galing sa ibang branch ('+esc(e.bn||e.b)+'): basahin lang. Walang pangalan ng customer, plaka, contact o presyo.</p>')+
     row('Sasakyan', esc(veh||'—'))+
     row('Job order', esc(e.no||'')+' · '+esc(e.bn||e.b)+(e.d?' · '+esc(fmtDate(e.d)):''))+
     row('Odometer', e.odo ? num(e.odo)+' km' : '')+
@@ -14896,7 +14902,8 @@ function libEntryDetail(e, canReal){
     row('Oras na ginawa', whTxt)+
     (e.cbOf ? row('Comeback', esc(e.cbR||'Bumalik ang sasakyan')) : '')+
     row('Status history', stTxt)+
-    (canReal ? '<div class="row gap mt8"><button class="btn sm primary" type="button" onclick="libOpenRealJob(\''+safe(e.b)+'\',\''+safe(e.id)+'\')">Buksan ang totoong job order (admin)</button></div>' : '')+
+    (own ? '<div class="row gap mt8"><button class="btn sm primary" type="button" onclick="libOpenOwnJob(\''+safe(e.id)+'\')">Buksan ang job order</button></div>' : '')+
+    (!own && canReal ? '<div class="row gap mt8"><button class="btn sm primary" type="button" onclick="libOpenRealJob(\''+safe(e.b)+'\',\''+safe(e.id)+'\')">Buksan ang totoong job order (admin)</button></div>' : '')+
   '</div>';
 }
 function fmtDateTimeSafe(iso){
@@ -14906,7 +14913,13 @@ function fmtDateTimeSafe(iso){
 function libOpenEntry(b, id){
   var e=libAllEntries().find(function(x){ return x.b===b && x.id===id; });
   if (!e){ toast('Hindi na makita ang job na ito sa library'); return; }
-  openModal((e.no||'Job')+' · '+(e.bn||e.b), libEntryDetail(e, libCanOpenReal()), { width:'560px' });
+  openModal((e.no||'Job')+' · '+(e.bn||e.b), libEntryDetail(e, libCanOpenReal(), e.b===branchId()), { width:'560px' });
+}
+/* Own shop: close the window and open the job order. IDOL stays open with its
+   results, so the next job is one tap away. */
+function libOpenOwnJob(id){
+  if (!jobById(id)){ toast('Hindi makita ang job order na ito','err'); return; }
+  closeModal(); go('job', id);
 }
 
 /* ---- C (2026-12-01): the owner and admins of the real shops open another shop's
