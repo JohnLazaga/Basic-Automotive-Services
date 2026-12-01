@@ -689,6 +689,12 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 [data-theme="dark"] .idol-panel{background:var(--panel)}
 [data-theme="dark"] .lib-card{background:#1f1f22;border-color:var(--hair)}
 [data-theme="dark"] .lib-card.tip{background:rgba(255,192,0,.12);border-color:#FFC000}
+/* IDOL: another shop's job, opened read-only from a library card (2026-12-01) */
+.lib-card.other{cursor:pointer}.lib-card.other:hover{border-color:#F21717}
+.lib-d-row{display:grid;grid-template-columns:120px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--hair);font-size:13.5px}
+.lib-d-row i{font-style:normal;color:var(--ink2)} .lib-d-row ul{margin:0;padding-left:18px}
+.lib-st{margin:0;padding-left:20px;max-height:220px;overflow-y:auto} .lib-st li{padding:1px 0}
+.lib-real{width:100%;height:70vh;border:1px solid var(--hair);border-radius:10px;background:#fff}
 </style>
 </head>
 <body>
@@ -768,7 +774,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · 002c778';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · 0e65a70';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -14652,18 +14658,42 @@ function libBranchName(){
 /* One released job → a library entry. Nothing about the customer or money. */
 function libEntry(j){
   var lab=[], par=[], insp=j.inspection||{};
+  var qty=function(l){ var q=Number(l.qty)||0; return q>1 ? ' ×'+(Math.round(q*100)/100) : ''; };
   (j.lines||[]).forEach(function(l){
-    if(l.type==='labor') lab.push(String(l.desc||'').slice(0,80));
-    else if(l.type==='part') par.push(String(l.desc||'').slice(0,80));
+    if(l.type==='labor') lab.push(String(l.desc||'').slice(0,80)+qty(l));
+    else if(l.type==='part') par.push(String(l.desc||'').slice(0,80)+qty(l));
+  });
+  /* A (2026-12-01): enough for another shop to read the job like a job order —
+     never a plate, owner, contact, price, amount or a status-log note (notes
+     name customers). Status = only the moments the code changed, last 30. */
+  var st=[]; (j.statusLog||[]).forEach(function(x){
+    if (x && x.code && (!st.length || st[st.length-1][0]!==x.code)) st.push([String(x.code), String(x.time||'')]);
+  });
+  var wh={}; (j.workLog||[]).forEach(function(w){
+    var a=new Date(w.start).getTime(), b=new Date(w.end).getTime(); if(!(b>a)) return;
+    var nm=staffName(w.mechId); if(!nm||nm==='—'||nm==='TBA') return; wh[nm]=(wh[nm]||0)+(b-a)/3600000;
   });
   return { id:j.id, no:j.no||'', b:branchId(), bn:libBranchName(),
     d:localDay(j.releasedAt||j.billedAt||j.afterServiceAt||j.dateIn)||'',
     make:j.make||'', model:j.model||'', year:j.year||'', variant:j.variant||'',
     odo:Number(j.odometer||insp.odometer)||0,
     c:String(j.notes||'').slice(0,400), n:String(j.afterServiceNotes||'').slice(0,800),
-    lab:lab.slice(0,12), par:par.slice(0,15),
+    lab:lab.slice(0,40), par:par.slice(0,60),
     m:(j.mechanicIds||[]).map(staffName).filter(function(x){return x&&x!=='—'&&x!=='TBA';}),
-    h:Number(j.jobHours)||0, cbOf:j.comebackOf||'', cbR:String(j.comebackReason||'').slice(0,200) };
+    h:Number(j.jobHours)||0, cbOf:j.comebackOf||'', cbR:String(j.comebackReason||'').slice(0,200),
+    ins:{ fuel:String(insp.fuel||'').slice(0,20), lights:String(insp.lights||'').slice(0,120),
+          cond:String(insp.condition||'').slice(0,300), road:!!(insp.roadTest||insp.testDrive===true) },
+    st:st.slice(-30),
+    aw:(j.addlWork||[]).filter(function(a){ return a && a.desc; }).slice(0,10).map(function(a){ return [String(a.desc).slice(0,120), !!a.approved]; }),
+    wh:Object.keys(wh).map(function(k){ return [k, Math.round(wh[k]*10)/10]; }),
+    sn:libStaffNames(j) };
+}
+/* Names only (never commission or rates) of the people on the job, so another
+   shop's admin sees them on the real job order (C). */
+function libStaffNames(j){
+  var o={}; [j.saId, j.assessedBy].concat(j.mechanicIds||[]).forEach(function(id){
+    var nm=staffName(id); if(id && nm && nm!=='—' && nm!=='TBA') o[id]=nm; });
+  return o;
 }
 function libLocalEntries(){
   return (S.jobs||[]).filter(function(j){ return j.stage==='Released' && jobLive(j); }).map(libEntry);
@@ -14822,7 +14852,11 @@ function libCard(r){
   var e=r.e, own=(e.b===branchId());
   var veh=[e.year,e.make,e.model,e.variant].filter(Boolean).join(' ');
   var head=esc(e.no)+' · '+esc(e.bn||e.b)+(e.d?' · '+esc(fmtDate(e.d)):'');
-  return '<div class="lib-card'+(own?' own':'')+'"'+(own?' onclick="idolToggle();go(\'job\',\''+e.id+'\')"':'')+'>'+
+  var safe=function(x){ return String(x||'').replace(/[^\w-]/g,''); };
+  // Own shop → the real job order. Another shop's job orders stay with that shop,
+  // so its card opens a read-only summary of what the library holds (2026-12-01).
+  var click = own ? 'idolToggle();go(\'job\',\''+safe(e.id)+'\')' : 'libOpenEntry(\''+safe(e.b)+'\',\''+safe(e.id)+'\')';
+  return '<div class="lib-card '+(own?'own':'other')+'" onclick="'+click+'">'+
     '<div class="lib-h"><b>'+esc(veh||'—')+'</b><span>'+head+'</span></div>'+
     (e.c?'<div><i>Reklamo:</i> '+esc(e.c)+'</div>':'')+
     (e.n?'<div><i>Nakita at ginawa:</i> '+esc(e.n)+'</div>':'')+
@@ -14833,6 +14867,83 @@ function libCard(r){
     (e.cbOf?'<div class="lib-cb">Comeback ito'+(e.cbR?': '+esc(e.cbR):'')+'</div>':'')+
   '</div>';
 }
+/* Read-only summary of another shop's job, from its library entry. */
+function libEntryDetail(e, canReal){
+  var veh=[e.year,e.make,e.model,e.variant].filter(Boolean).join(' ');
+  var row=function(k,v){ return v ? '<div class="lib-d-row"><i>'+k+'</i><div>'+v+'</div></div>' : ''; };
+  var list=function(a){ return (a&&a.length) ? '<ul>'+a.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>' : ''; };
+  var safe=function(x){ return String(x||'').replace(/[^\w-]/g,''); };
+  var ins=e.ins||{};
+  var insTxt=[ins.fuel?'Fuel '+esc(typeof fmtFuel==='function'?fmtFuel(ins.fuel):ins.fuel):'', ins.lights?'Ilaw sa dash: '+esc(ins.lights):'',
+              ins.cond?esc(ins.cond):'', ins.road?'Road test: pinayagan':''].filter(Boolean).join('<br>');
+  var stTxt=(e.st||[]).length ? '<ol class="lib-st">'+e.st.map(function(x){
+      var lab=(typeof STATUS!=='undefined' && STATUS[x[0]]) ? STATUS[x[0]] : '';
+      return '<li><b>'+esc(x[0])+'</b> '+esc(lab)+(x[1]?' <span class="muted">· '+esc(fmtDateTimeSafe(x[1]))+'</span>':'')+'</li>'; }).join('')+'</ol>' : '';
+  var awTxt=(e.aw||[]).length ? '<ul>'+e.aw.map(function(a){ return '<li>'+esc(a[0])+(a[1]?' <span class="muted">(inaprubahan)</span>':' <span class="muted">(hindi ginawa)</span>')+'</li>'; }).join('')+'</ul>' : '';
+  var whTxt=(e.wh||[]).map(function(w){ return esc(w[0])+' '+w[1]+' h'; }).join(', ');
+  return '<div class="lib-detail">'+
+    '<p class="muted small">Job order galing sa ibang branch ('+esc(e.bn||e.b)+'): basahin lang. Walang pangalan ng customer, plaka, contact o presyo.</p>'+
+    row('Sasakyan', esc(veh||'—'))+
+    row('Job order', esc(e.no||'')+' · '+esc(e.bn||e.b)+(e.d?' · '+esc(fmtDate(e.d)):''))+
+    row('Odometer', e.odo ? num(e.odo)+' km' : '')+
+    row('Reklamo', esc(e.c||''))+
+    row('Inspection', insTxt)+
+    row('Nakita at ginawa', esc(e.n||''))+
+    row('Labor', list(e.lab))+
+    row('Parts', list(e.par))+
+    row('Iminungkahing dagdag', awTxt)+
+    row('Mekaniko', esc((e.m||[]).join(', '))+(e.h ? ' · '+e.h+' h' : ''))+
+    row('Oras na ginawa', whTxt)+
+    (e.cbOf ? row('Comeback', esc(e.cbR||'Bumalik ang sasakyan')) : '')+
+    row('Status history', stTxt)+
+    (canReal ? '<div class="row gap mt8"><button class="btn sm primary" type="button" onclick="libOpenRealJob(\''+safe(e.b)+'\',\''+safe(e.id)+'\')">Buksan ang totoong job order (admin)</button></div>' : '')+
+  '</div>';
+}
+function fmtDateTimeSafe(iso){
+  var t=new Date(iso); if(isNaN(t.getTime())) return '';
+  return (typeof fmtDate==='function' ? fmtDate(localDay(iso)) : iso.slice(0,10))+' '+('0'+t.getHours()).slice(-2)+':'+('0'+t.getMinutes()).slice(-2);
+}
+function libOpenEntry(b, id){
+  var e=libAllEntries().find(function(x){ return x.b===b && x.id===id; });
+  if (!e){ toast('Hindi na makita ang job na ito sa library'); return; }
+  openModal((e.no||'Job')+' · '+(e.bn||e.b), libEntryDetail(e, libCanOpenReal()), { width:'560px' });
+}
+
+/* ---- C (2026-12-01): the owner and admins of the real shops open another shop's
+   REAL job order (customer, plate, contact included), read-only. The rules let
+   them read only that shop's jobs, staff and bays (anyShopAdmin). ---------- */
+function libCanOpenReal(user, owner){
+  if (arguments.length<2){ user=(typeof CURRENT_USER!=='undefined')?CURRENT_USER:null; owner=(typeof IS_OWNER!=='undefined')&&IS_OWNER; }
+  return !!owner || !!(user && user.isAdmin===true);
+}
+/* The printable Job Order, with the other shop's staff and bay names. S.staff /
+   S.bays are swapped only for this synchronous render, then put back. */
+function libRealJobHtml(j, staff, bays){
+  var ks=S.staff, kb=S.bays;
+  try { S.staff=staff||[]; S.bays=bays||[]; return docJobOrder(j); }
+  finally { S.staff=ks; S.bays=kb; }
+}
+function libOpenRealJob(b, id){
+  if (!libCanOpenReal()){ toast('Para sa admin at owner lang ito'); return; }
+  if (!libCloudReady()){ toast('Walang koneksyon sa cloud'); return; }
+  var br=FB.db.collection('branches').doc(b);
+  // Staff names come from the library entry (names only); the other shop's staff
+  // records carry commission rates, so the rules don't open them.
+  var sn=(libAllEntries().find(function(x){ return x.b===b && x.id===id; })||{}).sn||{};
+  var staff=Object.keys(sn).map(function(k){ return { id:k, name:sn[k] }; });
+  toast('Binubuksan…');
+  Promise.all([
+    br.collection('jobs').doc(id).get(),
+    Promise.resolve(staff),
+    br.collection('bays').get().then(function(s){ var a=[]; s.forEach(function(d){ var x=d.data()||{}; x.id=x.id||d.id; a.push(x); }); return a; }, function(){ return []; })
+  ]).then(function(r){
+    if (!r[0].exists){ toast('Wala na ang job order na ito sa branch na iyon','err'); return; }
+    var j=r[0].data(); j.id=j.id||id;
+    var html=libRealJobHtml(j, r[1], r[2]);
+    openModal('Job order '+(j.no||'')+' · '+b+' (basahin lang)',
+      '<iframe class="lib-real" srcdoc="'+attr(html)+'"></iframe>', { width:'900px' });
+  }, function(e){ toast('Hindi mabuksan: '+(e&&e.message||e),'err'); });
+}
 function libTipCard(t){
   return '<div class="lib-card tip"><div class="lib-h"><b>Tip'+(t.model?' · '+esc([t.make,t.model].join(' ').trim()):'')+'</b><span>'+esc(t.byName||'')+' · '+esc(t.bn||'')+'</span></div><div>'+esc(t.text)+'</div></div>';
 }
@@ -14840,7 +14951,7 @@ function libTipCard(t){
 if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { libEntry:libEntry, libSearch:libSearch, libConcepts:libConcepts, libTipsFor:libTipsFor,
     libAddTip:libAddTip, libDecideTip:libDecideTip, libPendingTips:libPendingTips, libWebLinks:libWebLinks, libAllEntries:libAllEntries,
-    libPublish:libPublish, LIB:LIB });
+    libPublish:libPublish, libCard:libCard, libEntryDetail:libEntryDetail, libCanOpenReal:libCanOpenReal, libRealJobHtml:libRealJobHtml, LIB:LIB });
 }
 
 </script>
