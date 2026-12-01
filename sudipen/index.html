@@ -683,6 +683,12 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .idol-row{display:flex;justify-content:space-between;gap:8px;padding:6px 14px}
 .idol-tip{display:flex;flex-direction:column;gap:8px;padding:6px 14px}.idol-tip input{flex:1;min-width:0}.idol-tip textarea{width:100%}
 .idol-panel{max-height:calc(100vh - 120px - env(safe-area-inset-top,0px));overflow-y:auto}
+/* IDOL in dark mode (2026-12-01): the text follows the theme (var(--ink) goes light),
+   so the panel and library cards must go dark too — his reply was white on white.
+   The photo stage keeps its light backdrop. */
+[data-theme="dark"] .idol-panel{background:var(--panel)}
+[data-theme="dark"] .lib-card{background:#1f1f22;border-color:var(--hair)}
+[data-theme="dark"] .lib-card.tip{background:rgba(255,192,0,.12);border-color:#FFC000}
 </style>
 </head>
 <body>
@@ -762,7 +768,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · b16eee6';
+var APP_VERSION = 'v1.3.0 · 2026-12-01 · 002c778';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
