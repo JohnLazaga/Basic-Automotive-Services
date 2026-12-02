@@ -775,7 +775,7 @@ var BRANCH = {"id":"sandbox","slug":"sandbox","name":"Basic by JMSI — Sandbox 
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-01 · 1cc73b2';
+var APP_VERSION = 'v1.3.0 · 2026-12-02 · 28e7784';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2988,7 +2988,7 @@ VIEWS.job = function(id){
   return '<div class="page">'+
     '<div class="page-head"><div><a class="back" onclick="go(\'jobs\')">‹ Job Orders</a>'+
       '<h1>'+esc(j.no)+' · '+esc(j.plate)+((j.year+' '+j.make+' '+j.model).trim()?' · '+esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:'')):'')+' '+statusBadge(j.status)+'</h1></div>'+
-      '<div class="row gap">'+jobPrintButtons(j)+
+      '<div class="row gap">'+(typeof canMessageCustomer==='function'&&canMessageCustomer()?'<button class="btn ghost" onclick="openCustMsg(\'job\',\''+j.id+'\')" title="Uniform update for the customer: vehicle, bill, pickup">💬 Message customer</button>':'')+jobPrintButtons(j)+
         ((((typeof isAdminUser!=='function')||isAdminUser()) && j.orNumber && !jobVoided(j))
           ? '<button class="btn danger ghost" onclick="voidReceiptDialog(\''+j.id+'\')" title="Keep the record, cancel the sale">⊘ Void receipt</button>' : '')+
         ((((typeof isAdminUser!=='function')||isAdminUser()) && !j.orNumber && !jobCancelled(j))
@@ -3144,6 +3144,9 @@ function jobCustomerUpdatePanel(j){
     '<button class="btn sm ghost" onclick="editCustomerNote(\''+j.id+'\')">'+(note?'Edit note':'＋ Add note')+'</button></div>'+
     '<p class="muted small">The customer sees this on their QR portal:</p>'+
     '<div class="jobdesc"><b>'+esc(customerStatusText(j))+'</b>'+(note?'<br>'+esc(note):'')+'</div>'+
+    (function(){ var m=(j.custMsgs||[]); var last=m[m.length-1];
+      return (typeof canMessageCustomer==='function'&&canMessageCustomer()) ? '<div class="row gap mt8" style="align-items:center"><button class="btn sm" onclick="openCustMsg(\'job\',\''+j.id+'\')">💬 Message customer</button>'+
+        (last?'<span class="muted small">Huling update: '+esc(fmtDateTime(last.at))+(last.byName?' ni '+esc(last.byName):'')+'</span>':'<span class="muted small">Wala pang naipadalang update.</span>')+'</div>' : ''; })()+
   '</div>';
 }
 function setCustomerNote(j, note){
@@ -4847,7 +4850,7 @@ VIEWS.estimate = function(id){
   var vs=vatSplit(estTotal(e),S);
   return '<div class="page">'+
     '<div class="page-head"><div><a class="back" onclick="go(\'estimates\')">‹ Estimates</a><h1>'+esc(e.no)+' · '+esc(e.plate)+'</h1></div>'+
-      '<div class="row gap"><button class="btn ghost" onclick="printEstimate(\''+e.id+'\')">⎙ Print (2 copies)</button>'+
+      '<div class="row gap">'+(typeof canMessageCustomer==='function'&&canMessageCustomer()?'<button class="btn ghost" onclick="openCustMsg(\'est\',\''+e.id+'\')">💬 Message customer</button>':'')+'<button class="btn ghost" onclick="printEstimate(\''+e.id+'\')">⎙ Print (2 copies)</button>'+
       (e.status!=='Converted'?'<button class="btn primary" onclick="convertEstimate(\''+e.id+'\')">Convert to Job Order →</button>':'<span>'+chip('Converted','ok')+'</span>')+'</div></div>'+
     '<div class="cols"><div class="colmain">'+
       estTbl('part','Parts')+ estTbl('labor','Labor')+
@@ -15144,6 +15147,201 @@ if (typeof module!=='undefined' && module.exports){
   module.exports.slowChipHTML = slowChipHTML;
   module.exports.SLOW = SLOW;
   module.exports.SLOW_LIMITS = SLOW_LIMITS;
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   PART 29 — Customer messages: one uniform text for every status update
+   ----------------------------------------------------------------------------
+   John (2026-12-02): every update to a customer should read the same — vehicle
+   details, the running or final bill, and whether the car is ready for pickup —
+   sent as SMS or copied into Messenger / Viber. Same for estimates.
+
+   Built from the job itself, so nobody types prices by hand:
+     • status line in Tagalog (customer wording, never the staff codes)
+     • billed lines (no-bill parts and SKUs left out), labor / parts /
+       additional / VAT / discount / total / paid / balance — the same figures
+       as the Bill panel and the Final Billing printout
+     • "RUNNING BILL (hindi pa final)" until Final Billing is issued
+     • pickup: ready once the job is cleared (C3), at Post Job Report or Final
+       Billing; staff can override before sending
+   Estimates follow the shop's quoting rule: VAT-exclusive first, then offer
+   the VAT-inclusive price.
+   Each send is logged on the job (custMsgs) so the desk sees who last updated
+   the customer.
+   ========================================================================== */
+
+var CUST_STATUS_TL = {
+  A1:'Natanggap na po, hinihintay ang diagnosis',
+  A2:'Na-diagnose na po, inihahanda ang quotation ng parts',
+  A3:'Na-diagnose na po, hinihintay ang available na mekaniko',
+  B1:'Ginagawa na po, hinihintay ang ilang parts',
+  B2:'Ginagawa na po',
+  B3:'Naka-hold po, hinihintay ang parts',
+  B4:'Naka-hold po muna',
+  C1:'Tapos na po ang trabaho, final check at test drive na lang',
+  C2:'May inaayos pa po pagkatapos ng final check',
+  C3:'Pasado na po sa final check, inihahanda ang bill'
+};
+function custStatusTl(j){
+  if (j.stage==='Released')        return 'Na-release na po ang sasakyan';
+  if (j.stage==='Final Billing')   return 'Tapos na po ang trabaho at ready na ang bill';
+  if (j.stage==='Post Job Report') return 'Tapos na po ang trabaho, inihahanda ang bill';
+  return CUST_STATUS_TL[j.status] || 'Nasa shop po ang sasakyan';
+}
+function custBillFinal(j){ return j.stage==='Final Billing' || j.stage==='Released'; }
+function custReadyAuto(j){
+  return j.stage==='Post Job Report' || j.stage==='Final Billing' || (j.stage==='Job Order' && j.status==='C3');
+}
+/* 1,640 · 614.40 — whole pesos without decimals, centavos when there are any. */
+function custAmt(n){
+  n=round2(n);
+  return n.toLocaleString('en-PH', { minimumFractionDigits:(n%1?2:0), maximumFractionDigits:2 });
+}
+function custShopName(){
+  var b=(typeof libBranchName==='function') ? libBranchName() : '';
+  return 'Basic by JMSI'+(b && !/basic/i.test(b) ? ' '+b : '');
+}
+function custVehicleLines(x, docLabel, docNo){
+  var veh=[x.year,x.make,x.model,x.variant].filter(function(v){ return String(v||'').trim(); }).join(' ');
+  return ['Sasakyan: '+(veh||'—'), 'Plate: '+(x.plate||'—'), docLabel+': '+(docNo||'—')];
+}
+function custItemLines(lines, max){
+  max=max||15;
+  var out=lines.slice(0,max).map(function(l){
+    var q=Number(l.qty)||0;
+    return '- '+String(l.desc||'').trim()+(q>1?' x'+num(q):'')+' — '+custAmt(lineTotal(l));
+  });
+  if (lines.length>max) out.push('- …at '+(lines.length-max)+' pang item');
+  return out;
+}
+
+/* opts: { items:true|false, ready:'auto'|'yes'|'no' } */
+function custMsgJob(j, opts){
+  opts=opts||{};
+  var b=runningBill(j), fin=custBillFinal(j);
+  var ready = opts.ready==='yes' ? true : opts.ready==='no' ? false : custReadyAuto(j);
+  var L=[];
+  L.push('Hi Sir/Ma\'am! Update po mula sa '+custShopName()+'.');
+  L.push('');
+  custVehicleLines(j,'Job Order',j.no).forEach(function(x){ L.push(x); });
+  L.push('');
+  L.push('Status: '+custStatusTl(j));
+  if (String(j.customerNote||'').trim()) L.push('Note: '+String(j.customerNote).trim());
+  L.push('');
+  L.push(fin ? 'FINAL BILL' : 'RUNNING BILL (hindi pa po final)');
+  if (opts.items!==false){
+    var bl=billedLines(j);
+    if (bl.length){ custItemLines(bl).forEach(function(x){ L.push(x); }); L.push(''); }
+  }
+  if (b.labor) L.push('Labor: '+custAmt(b.labor));
+  if (b.parts) L.push('Parts: '+custAmt(b.parts));
+  if (b.addl)  L.push('Additional: '+custAmt(b.addl));
+  if (!b.exempt && b.vat) L.push('VAT '+((S.shop&&S.shop.vatRate)||12)+'%: '+custAmt(b.vat));
+  if (b.disc)  L.push('Discount: -'+custAmt(b.disc));
+  L.push('TOTAL: ₱'+custAmt(b.gross));
+  if (b.paid){ L.push('Bayad na: '+custAmt(b.paid)); L.push('BALANCE: ₱'+custAmt(Math.max(0,b.balance))); }
+  L.push('');
+  if (j.stage==='Released') L.push('Na-release na po ang sasakyan. Salamat po sa tiwala!');
+  else if (ready){
+    L.push('READY NA PO FOR PICKUP. Pwede n\'yo na pong kunin ang sasakyan.');
+    if (b.balance>0) L.push('Babayaran po sa pickup: ₱'+custAmt(b.balance));
+  } else {
+    L.push('HINDI PA PO READY FOR PICKUP. Ite-text po namin kayo pag pwede na kunin.');
+  }
+  L.push('');
+  L.push('Salamat po!');
+  return L.join('\n');
+}
+function custMsgEstimate(e, opts){
+  opts=opts||{};
+  var lines=(e.lines||[]).filter(function(l){ return !lineNoBill(l); });
+  var labor=laborTotal(lines), parts=partsTotal(lines), tot=round2(labor+parts);
+  var vat=!!(S.shop && S.shop.vatReg);
+  var L=[];
+  L.push('Hi Sir/Ma\'am! Estimate po mula sa '+custShopName()+'.');
+  L.push('');
+  custVehicleLines(e,'Estimate',e.no).forEach(function(x){ L.push(x); });
+  L.push('');
+  if (opts.items!==false && lines.length){ custItemLines(lines).forEach(function(x){ L.push(x); }); L.push(''); }
+  if (labor) L.push('Labor: '+custAmt(labor));
+  if (parts) L.push('Parts: '+custAmt(parts));
+  L.push('ESTIMATED TOTAL: ₱'+custAmt(tot)+(vat?' (VAT-exclusive)':''));
+  if (vat) L.push('Kung kailangan n\'yo po ang VAT-inclusive na presyo, sabihan n\'yo lang po kami.');
+  L.push('');
+  L.push('Estimate pa lang po ito. Reply lang po kung go na kayo para ma-schedule. Salamat po!');
+  return L.join('\n');
+}
+
+/* Who may send (John, 2026-12-02): admin, Supervisor, Secretary. Not the
+   Service Adviser and not the Parts Salesman, even though the salesman can see
+   job prices elsewhere. */
+function canMessageCustomer(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;   // local/test
+  return !!CURRENT_USER.isAdmin || CURRENT_USER.role==='SV' || CURRENT_USER.role==='Secretary';
+}
+
+/* ---- Modal ----------------------------------------------------------------- */
+var _cmCtx=null;   // { kind:'job'|'est', id }
+function custMsgRec(){ return !_cmCtx ? null : (_cmCtx.kind==='job' ? jobById(_cmCtx.id) : estById(_cmCtx.id)); }
+function custMsgBuild(){
+  var r=custMsgRec(); if(!r) return '';
+  var items=!!(document.getElementById('cmItems')||{}).checked;
+  var rd=(document.getElementById('cmReady')||{}).value||'auto';
+  return _cmCtx.kind==='job' ? custMsgJob(r,{items:items, ready:rd}) : custMsgEstimate(r,{items:items});
+}
+function custMsgRefresh(){ var t=document.getElementById('cmText'); if(t) t.value=custMsgBuild(); custMsgLinks(); }
+function custMsgLinks(){
+  var r=custMsgRec(), t=(document.getElementById('cmText')||{}).value||'';
+  var num_=String((r&&r.contactNumber)||'').replace(/[^\d+]/g,'');
+  var sms=document.getElementById('cmSms'), vb=document.getElementById('cmViber');
+  if (sms) sms.setAttribute('href','sms:'+num_+'?&body='+encodeURIComponent(t));
+  if (vb)  vb.setAttribute('href','viber://forward?text='+encodeURIComponent(t));
+}
+function openCustMsg(kind, id){
+  if (!canMessageCustomer()) return;
+  _cmCtx={ kind:kind, id:id };
+  var r=custMsgRec(); if(!r){ _cmCtx=null; return; }
+  var isJob=(kind==='job');
+  var auto=isJob ? (custReadyAuto(r)?'ready':'hindi pa ready') : '';
+  var last=isJob && (r.custMsgs||[]).length ? r.custMsgs[r.custMsgs.length-1] : null;
+  openModal('Message sa customer — '+(r.no||''),
+    '<p class="muted small">Para kay <b>'+esc(r.contactPerson||r.owner||'customer')+'</b>'+(r.contactNumber?' · '+esc(r.contactNumber):' · <span class="amber">walang contact number</span>')+'</p>'+
+    (last?'<p class="muted small">Huling update: '+esc(fmtDateTime(last.at))+(last.byName?' ni '+esc(last.byName):'')+' ('+esc(last.via)+')</p>':'')+
+    '<div class="row gap" style="flex-wrap:wrap;align-items:center;margin:6px 0">'+
+      '<label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400"><input type="checkbox" id="cmItems" style="width:auto;margin:0" checked onchange="custMsgRefresh()"> Isama ang items</label>'+
+      (isJob?'<label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400">Pickup: <select id="cmReady" style="width:auto" onchange="custMsgRefresh()"><option value="auto">Auto ('+auto+')</option><option value="yes">Ready for pickup</option><option value="no">Hindi pa ready</option></select></label>':'')+
+    '</div>'+
+    '<textarea id="cmText" rows="16" style="width:100%;font-family:inherit" oninput="custMsgLinks()"></textarea>'+
+    '<p class="muted small">Pwede pang i-edit bago ipadala. Galing sa job ang presyo, kaya pareho sa bill.</p>',
+    { width:'560px', footer:
+      '<button class="btn ghost" onclick="closeModal()">Isara</button><span style="flex:1"></span>'+
+      '<button class="btn ghost" onclick="custMsgSent(\'copy\')">Copy</button>'+
+      '<a class="btn ghost" id="cmViber" href="#" onclick="custMsgSent(\'viber\',true)">Viber</a>'+
+      '<a class="btn primary" id="cmSms" href="#" onclick="custMsgSent(\'sms\',true)">Text (SMS)</a>' });
+  custMsgRefresh();
+}
+function custMsgSent(via, isLink){
+  var r=custMsgRec(); if(!r) return;
+  var t=(document.getElementById('cmText')||{}).value||'';
+  if (via==='copy'){
+    if (typeof navigator!=='undefined' && navigator.clipboard) navigator.clipboard.writeText(t);
+    toast('Copied — i-paste sa Messenger o Viber');
+  }
+  if (_cmCtx.kind==='job'){
+    var me=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER)||{};
+    r.custMsgs=(r.custMsgs||[]).concat([{ at:new Date().toISOString(), byName:me.name||'', via:via,
+      ready:/READY NA PO FOR PICKUP/.test(t), total:runningBill(r).gross }]).slice(-20);
+    persist();
+  }
+  if (!isLink) return;   // let the sms: / viber: link open
+}
+
+if (typeof module!=='undefined' && module.exports){
+  Object.assign(module.exports, { custMsgJob:custMsgJob, custMsgEstimate:custMsgEstimate, custReadyAuto:custReadyAuto,
+    custStatusTl:custStatusTl, custAmt:custAmt, canMessageCustomer:canMessageCustomer });
 }
 
 </script>
