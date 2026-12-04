@@ -775,7 +775,7 @@ var BRANCH = {"id":"commonwealth","slug":"commonwealth","name":"Basic by JMSI �
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-02 · 28e7784';
+var APP_VERSION = 'v1.3.0 · 2026-12-04 · f02e9e2';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -3329,7 +3329,42 @@ function payoutsInput(id, n){
 /* "Not billed": a replacement for a part damaged here. Who pays for it decides
    the mechanic's pay, so only an admin or Supervisor picks the mechanic. */
 var _lineForJob=false;
+/* John 2026-12-03 (Mark Pacamara's 12-piece charge vanished after 1 of 12):
+   once a part is charged to a mechanic, only an admin can change or remove that
+   charge, change the line's qty / cost / part, or delete the line. Supervisors
+   can still put a NEW charge on a line. Every set / change / removal is logged
+   on the job (chargeLog) with who and when. */
+function chargeAdmin(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;   // local / test
+  return !!CURRENT_USER.isAdmin;
+}
+function lineCharged(l){ return !!(l && l.chargeTo && l.chargeAt); }
+function chargeLocked(l, admin){ return lineCharged(l) && !admin; }
+/* Why a non-admin edit of a charged line is refused ('' = allowed). */
+function chargeEditBlocked(prev, data, admin){
+  if (!chargeLocked(prev, admin)) return '';
+  var moved = data.type!==prev.type || String(data.sku||'')!==String(prev.sku||'') ||
+    Number(data.qty)!==Number(prev.qty) || (Number(data.netPrice)>0 && Number(data.netPrice)!==Number(prev.netPrice));
+  return moved ? 'This part is charged to '+staffName(prev.chargeTo)+' — only an admin can change its qty, cost or part.' : '';
+}
+function chargeLogPush(j, l, action, before){
+  var me=(typeof CURRENT_USER!=='undefined' && CURRENT_USER) || {};
+  j.chargeLog=(j.chargeLog||[]).concat([{ at:new Date().toISOString(), byName:me.name||me.username||'', action:action,
+    lineId:l.id, desc:String(l.desc||'').slice(0,80),
+    from:before ? { to:before.chargeTo||'', n:Number(before.chargeN)||1 } : null,
+    to:action==='removed' ? null : { to:l.chargeTo||'', n:Number(l.chargeN)||1 } }]).slice(-50);
+}
+/* Log when a save changed who pays or over how many payouts. */
+function chargeLogDiff(j, l, before){
+  var b=before||{}, wasOn=lineCharged(b), isOn=lineCharged(l);
+  if (!wasOn && isOn) chargeLogPush(j, l, 'set', null);
+  else if (wasOn && !isOn) chargeLogPush(j, l, 'removed', b);
+  else if (wasOn && isOn && (b.chargeTo!==l.chargeTo || Number(b.chargeN)!==Number(l.chargeN))) chargeLogPush(j, l, 'changed', b);
+}
 function noBillFields(l){
+  if (chargeLocked(l, chargeAdmin()))
+    return '<div class="small mt8"><span class="chip gold">Not billed · charged to '+esc(staffName(l.chargeTo))+' · '+(Number(l.chargeN)||1)+' payout(s)</span> '+
+      '<span class="muted">🔒 Only an admin can change or remove this charge.</span></div>';
   var can=canAdjustPayout(), on=!!l.noBill;
   var mechs=(S.staff||[]).filter(function(s){ return isMechanicRole(s.role); });
   var who = can
@@ -3485,7 +3520,7 @@ function saveLineMore(){
   if(!data.desc){ toast(data.type==='part'?'Part name required':'Description required','err'); return; }
   if(blockMissingNet(data)) return;
   Object.assign(data, noBillFromForm(null));
-  data.id=uid('ln'); j.lines.push(data); persist();
+  data.id=uid('ln'); j.lines.push(data); chargeLogDiff(j, data, null); persist();
   toast('Added · '+data.desc);
   render();                                   // refresh the lines table behind the dialog
   if(agreementAfterCharge(j, data.chargeTo)) return;   // a charged part: its agreement takes over the dialog
@@ -3520,6 +3555,7 @@ function readLine(){
    prev = the line as it was: the charge date only moves when the mechanic changes,
    so editing the qty or price does not restart a charge already being deducted. */
 function noBillFromForm(prev){
+  if(chargeLocked(prev, chargeAdmin())) return { noBill:true, chargeTo:prev.chargeTo, chargeN:prev.chargeN, chargeAt:prev.chargeAt };
   if(typeof document==='undefined' || !document.getElementById('lnNoBill')) return {};
   var on=checked('lnNoBill'), can=!!document.getElementById('lnChargeTo');
   var to=on ? (can ? (val('lnChargeTo')||'') : ((prev&&prev.chargeTo)||'')) : '';
@@ -3535,15 +3571,26 @@ function saveLine(){
   var j=jobById(lineCtx.job); var data=readLine();
   if(!data.desc){ toast(data.type==='part'?'Part name required':'Description required','err'); return; }
   var prevLine=lineCtx.line ? (j.lines||[]).find(function(x){return x.id===lineCtx.line;}) : null;
+  var why=prevLine ? chargeEditBlocked(prevLine, data, chargeAdmin()) : '';
+  if(why){ toast(why,'err'); return; }
   if(blockMissingNet(data, prevLine)) return;
-  var saved=data;
+  var saved=data, before=prevLine ? { chargeTo:prevLine.chargeTo, chargeN:prevLine.chargeN, chargeAt:prevLine.chargeAt } : null;
   if(lineCtx.line){ saved=j.lines.find(function(x){return x.id===lineCtx.line;}); Object.assign(saved,data,noBillFromForm(saved)); }
   else { Object.assign(data, noBillFromForm(null)); data.id=uid('ln'); j.lines.push(data); }
+  chargeLogDiff(j, saved, before);
   persist(); closeModal(); render();
   agreementAfterCharge(j, saved.chargeTo);
 }
 function delLine(id,lid){
   var j=jobById(id); var l=(j.lines||[]).find(function(x){return x.id===lid;});
+  if(lineCharged(l)){
+    if(!chargeAdmin()){ toast('This part is charged to '+staffName(l.chargeTo)+' — only an admin can delete it.','err'); return; }
+    confirmModal('Delete a charged part?',
+      esc(l.desc||'This part')+' is charged to <b>'+esc(staffName(l.chargeTo))+'</b> over '+(Number(l.chargeN)||1)+' payout(s). Deleting the line removes the charge still owed (pieces already taken stay taken). Continue?',
+      function(){ chargeLogPush(j, l, 'removed', l); j.lines=j.lines.filter(function(x){return x.id!==lid;}); persist(); render(); toast('Charged part removed'); },
+      'Delete', true);
+    return;
+  }
   // Removing the PMS LABOR line while a PMS is still queued/in-progress:
   // confirm once, and if the user is sure also cancel & remove that PMS queue ticket.
   // A job line points at its catalog item via .ref (its own .id is a line uid),
@@ -7830,7 +7877,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
