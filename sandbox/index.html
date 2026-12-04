@@ -775,7 +775,7 @@ var BRANCH = {"id":"sandbox","slug":"sandbox","name":"Basic by JMSI — Sandbox 
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-04 · 12cf19c';
+var APP_VERSION = 'v1.3.0 · 2026-12-04 · 488a29a';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -4255,7 +4255,9 @@ function jobStagePanel(j,b){
         '<button class="btn primary full" onclick="advancePostJob(\''+j.id+'\')">Create Post Job Report →</button>'
         : '<div class="lock">🔒 Locked until C3. Current: '+statusBadge(j.status)+'</div>'+
           '<button class="btn sm full" onclick="quickC3(\''+j.id+'\')">Mark C3 (Release cleared)</button>');
+    html+=depositBlock(j);
   } else if (j.stage==='Post Job Report'){
+    html+=depositBlock(j);
     html+='<p class="muted small">Apply discounts and issue the BIR VAT invoice in <b>Final Billing</b>.</p>'+
       afterServiceBlock(j)+
       discountEditor(j,'dsc')+
@@ -4596,8 +4598,7 @@ function jobPaymentBlock(j,b){
       field('Payment received by (Secretary)','<select onchange="setJobField(\''+j.id+'\',\'paymentReceivedBy\',this.value)">'+optionList(staffByRole('Secretary'),j.paymentReceivedBy,true)+'</select>')+
     '</div>'+
     pays+
-    ((paid||!showPrice)? '' : '<div class="mt8">'+payMethodFields('py',{ amount:field('Amount','<input id="pyAmt" type="number" step="0.01" value="'+attr(b.balance)+'">') })+overrideBox('py')+'</div>'+
-      '<button class="btn sm" onclick="recordPayment(\''+j.id+'\')">Record payment</button>')+
+    ((paid||!showPrice)? '' : payButtonHTML(j))+
     (canRefund?'<button class="btn sm ghost mt8" onclick="refundDialog(\''+j.id+'\')">Record refund…</button>':'')+
     field('Last service odometer','<input id="relOdo" type="number" value="'+attr(j.lastServiceOdo||j.odometer||'')+'" placeholder="reading at release">','Recorded on release; updates the vehicle’s last service odometer.')+
     '<button class="btn primary full mt8" '+(paid?'':'disabled title="Balance must be fully paid"')+' onclick="releaseJob(\''+j.id+'\')">Release vehicle →</button>'+
@@ -4606,40 +4607,144 @@ function jobPaymentBlock(j,b){
     ((!paid && showPrice && canReleaseOnCharge() && !jobVoided(j))?
       '<button class="btn sm ghost full mt8" onclick="releaseOnChargeDialog(\''+j.id+'\')">Release on charge (pay later)…</button>':'');
 }
-/* One line per payment (refunds are negative payments). Admins and Supervisors
-   get a Correct button; a corrected line shows what it was, who changed it and why. */
+/* One line per payment (refunds are negative payments). Admins only get an Edit
+   button (John, 2026-12-04); an edited line shows what it was, who changed it and why. */
 function paymentLinesHTML(j){
   var canFix = canCorrectPayment();
   return (j.payments||[]).map(function(p, i){
     var isR=Number(p.amount)<0, last=(p.corrections||[]).slice(-1)[0];
     return '<div class="l2"><span>'+esc(fmtDate(p.date))+' · '+esc(p.method)+payRefHTML(p)+
       (isR?' · <b>REFUND</b>'+(p.reason?' <span class="muted small">'+esc(p.reason)+'</span>':''):'')+
-      (last?'<div class="muted small">Corrected from '+peso(p.corrections[0].from.amount)+' '+esc(p.corrections[0].from.method)+
+      (last?'<div class="muted small">Edited from '+peso(p.corrections[0].from.amount)+' '+esc(p.corrections[0].from.method)+
         ' by '+esc(last.byName||'—')+' · '+esc(fmtDateTime(last.at))+' — '+esc(last.reason)+'</div>':'')+
       '</span><span>'+peso(p.amount)+
-      (canFix?' <button class="btn sm ghost" onclick="correctPaymentDialog(\''+j.id+'\','+i+')">Correct</button>':'')+
+      (canFix?' <button class="btn sm ghost" onclick="correctPaymentDialog(\''+j.id+'\','+i+')">Edit</button>':'')+
       '</span></div>';
   }).join('');
 }
 /* Released jobs had no payment section at all — show the payments (and the
-   Correct button) there too, since a wrong amount is usually found after release. */
+   admin's Edit button) there too, since a wrong amount is usually found after
+   release. A balance still owed gets the Pay button (JO-0808: released with
+   GCash still to record, and Pay was nowhere on the page). */
 function releasedPaymentsBlock(j){
-  if(!canSeeJobPrices() || !(j.payments||[]).length) return '';
-  var b=runningBill(j);
+  if(!canSeeJobPrices()) return '';
+  var b=runningBill(j), owe=b.balance>0.009 && !jobVoided(j);
+  if(!(j.payments||[]).length && !owe) return '';
   return '<div class="bill-mini mt8">'+line2('Total due', peso(b.gross),'tot')+line2('Paid', peso(b.paid))+
-    line2('<b>Balance</b>','<b>'+peso(b.balance)+'</b>','tot')+'</div>'+paymentLinesHTML(j);
+    line2('<b>Balance</b>','<b>'+peso(b.balance)+'</b>','tot')+'</div>'+paymentLinesHTML(j)+(owe?payButtonHTML(j):'');
 }
-function recordPayment(id){
-  var j=jobById(id); var amt=Number(val('pyAmt'))||0; if(amt<=0){toast('Enter amount','err');return;}
-  var method=val('pyMethod'), ref=String(val('pyRef')||'').trim(), bank=PAYBANK_METHODS.indexOf(method)>=0 ? String(val('pyBank')||'').trim() : '';
-  var perr=payDetailsErr(method, ref, bank); if(perr){ toast(perr,'err'); return; }
-  var ovr=overrideOn('py'), gerr=paymentGuardErr(j, amt, ovr); if(gerr){ toast(gerr,'err'); return; }
-  if(method==='Cash') ref='';
-  var pay={ amount:amt, method:method, date:new Date().toISOString() }; if(ref) pay.ref=ref; if(bank) pay.bank=bank;
-  if(amt>jobBalance(j)+0.009) pay.override=true;
-  j.payments.push(pay);
-  persist(); toast('Payment recorded'); render();
+
+/* ---- Pay: record one or more payments at once ------------------------------
+   John (2026-12-04): anyone who takes payments uses Pay; Edit (admin only) is
+   only for fixing a payment that was encoded wrong. One customer often pays
+   part GCash, part cash (JO-0808: 5,000 GCash + 730 cash), so the Pay dialog
+   takes as many lines as needed, same or different methods, and saves them
+   together. Testable without a DOM: recordPayments(j, rows, {override}) returns
+   {ok:true, count, total} or {ok:false, err, row} and changes nothing on error. */
+function payButtonHTML(j){
+  return '<button class="btn sm mt8" onclick="payDialog(\''+j.id+'\')">Pay</button>';
 }
+/* Deposits during the repair (John, 2026-12-04): before Final Billing the bill is
+   still growing, so a deposit may be more than the running bill so far. From
+   Final Billing on, a payment can't go over the balance (admin override). */
+function jobTakesDeposit(j){
+  return !!j && (j.stage==='Job Order' || j.stage==='Post Job Report') && !jobCancelled(j);
+}
+function depositBlock(j){
+  if(!jobTakesDeposit(j) || !canSeeJobPrices()) return '';
+  var dep=jobPaid(j), pays=(j.payments||[]).length;
+  return '<div class="mt8"><div class="row gap" style="align-items:center"><b class="small">Deposits</b><span style="flex:1"></span>'+
+      (pays?'<span class="small">'+peso(dep)+'</span>':'<span class="muted small">none yet</span>')+'</div>'+
+    (pays?paymentLinesHTML(j):'')+payButtonHTML(j)+'</div>';
+}
+function recordPayments(j, rows, opts){
+  opts=opts||{};
+  if(!j) return { ok:false, err:'No job order' };
+  rows=(rows||[]).filter(function(r){ return r && (Number(r.amount)||String(r.ref||'').trim()); });
+  if(!rows.length) return { ok:false, err:'Enter the amount paid' };
+  var clean=[], total=0;
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i], amt=round2(Number(r.amount)||0), method=r.method||'Cash';
+    var ref=method==='Cash' ? '' : String(r.ref||'').trim();
+    var bank=PAYBANK_METHODS.indexOf(method)>=0 ? String(r.bank||'').trim() : '';
+    var pre=rows.length>1 ? 'Payment '+(i+1)+': ' : '';
+    if(!(amt>0)) return { ok:false, err:pre+'Enter the amount', row:i };
+    var perr=payDetailsErr(method, ref, bank); if(perr) return { ok:false, err:pre+perr, row:i };
+    clean.push({ amount:amt, method:method, ref:ref, bank:bank }); total=round2(total+amt);
+  }
+  if(jobCancelled(j)) return { ok:false, err:j.no+' is cancelled — it takes no payment' };
+  var dep=jobTakesDeposit(j);
+  var gerr=dep ? '' : paymentGuardErr(j, total, !!opts.override); if(gerr) return { ok:false, err:gerr };
+  /* Each line gets its own millisecond: the Janice sync keys a payment by
+     job:date:amount, so two equal lines saved together stay distinct and stable. */
+  var over=!dep && total>jobBalance(j)+0.009, t0=Date.now();
+  j.payments=j.payments||[];
+  clean.forEach(function(c, i){
+    var pay={ amount:c.amount, method:c.method, date:new Date(t0+i).toISOString() }; if(c.ref) pay.ref=c.ref; if(c.bank) pay.bank=c.bank;
+    if(over) pay.override=true;
+    if(dep) pay.note='Deposit';
+    j.payments.push(pay);
+  });
+  return { ok:true, count:clean.length, total:total };
+}
+var _payCtx=null;   // { id, n }
+function payRowHTML(k, amount){
+  return '<div class="card mt8" id="payRow'+k+'" style="padding:8px 10px">'+
+    '<div class="row gap" style="align-items:center"><b class="small">Payment</b><span style="flex:1"></span>'+
+      (k>0?'<button class="btn sm ghost" onclick="payRemoveRow('+k+')" title="Remove this payment">✕</button>':'')+'</div>'+
+    payMethodFields('pay'+k,{ amount:field('Amount (₱)','<input id="pay'+k+'Amt" type="number" step="0.01" min="0" value="'+attr(amount>0?amount:'')+'" oninput="payTotals()">') })+
+  '</div>';
+}
+function payDialog(id){
+  var j=jobById(id); if(!j) return;
+  if(!canSeeJobPrices()){ toast('Your role does not take payments','err'); return; }
+  if(jobVoided(j)){ toast(voidedReceiptMsg(j),'err'); return; }
+  if(jobCancelled(j)){ toast(j.no+' is cancelled — it takes no payment','err'); return; }
+  _payCtx={ id:id, n:1 };
+  var b=runningBill(j), dep=jobTakesDeposit(j);
+  openModal((dep?'Pay deposit · ':'Pay · ')+esc(j.no),
+    '<div class="bill-mini">'+line2(dep?'Running bill so far (not final)':'Total due', peso(b.gross),'tot')+line2(dep?'Deposits':'Paid', peso(b.paid))+
+      (dep?'':line2('<b>Balance</b>','<b>'+peso(b.balance)+'</b>','tot'))+'</div>'+
+    '<div id="payRows">'+payRowHTML(0, dep?0:Math.max(0,b.balance))+'</div>'+
+    '<button class="btn sm ghost mt8" onclick="payAddRow()">+ Add another payment</button>'+
+    '<p class="small mt8" id="payTot"></p>'+
+    '<p class="muted small">Split payments (e.g. part GCash, part cash) go in as separate lines. A payment encoded wrong is fixed by an admin with <b>Edit</b>.</p>'+
+    overrideBox('pay'),
+    { onOk:'confirmPay', okText:'Save payment' });
+  payTotals();
+}
+function payRowKeys(){
+  var out=[]; if(!_payCtx) return out;
+  for(var k=0;k<_payCtx.n;k++) if(typeof document==='undefined' || document.getElementById('payRow'+k)) out.push(k);
+  return out;
+}
+function payEntered(skip){
+  return round2(payRowKeys().reduce(function(s,k){ return k===skip ? s : s+(Number(val('pay'+k+'Amt'))||0); },0));
+}
+function payAddRow(){
+  if(!_payCtx) return; var j=jobById(_payCtx.id); if(!j) return;
+  var left=jobTakesDeposit(j) ? 0 : round2(jobBalance(j)-payEntered());
+  var k=_payCtx.n++, box=document.getElementById('payRows');
+  if(box) box.insertAdjacentHTML('beforeend', payRowHTML(k, Math.max(0,left)));
+  payTotals();
+}
+function payRemoveRow(k){ var el=document.getElementById('payRow'+k); if(el) el.remove(); payTotals(); }
+function payTotals(){
+  if(!_payCtx) return; var j=jobById(_payCtx.id), el=document.getElementById('payTot'); if(!j||!el) return;
+  var tot=payEntered(), left=round2(jobBalance(j)-tot);
+  if(jobTakesDeposit(j)){ el.innerHTML='Deposit now: <b>'+peso(tot)+'</b> · The final bill is settled at Final Billing.'; return; }
+  el.innerHTML='Paying now: <b>'+peso(tot)+'</b> · '+(left>0.009 ? 'Balance after: <b>'+peso(left)+'</b>' : left<-0.009 ? '<span class="st-bad-t"><b>'+peso(-left)+' more than the balance</b></span>' : '<b>Fully paid</b>');
+}
+function confirmPay(){
+  var c=_payCtx, j=c&&jobById(c.id); if(!j){ closeModal(); return; }
+  var rows=payRowKeys().map(function(k){ return { amount:val('pay'+k+'Amt'), method:val('pay'+k+'Method'), ref:val('pay'+k+'Ref'), bank:val('pay'+k+'Bank') }; });
+  var r=recordPayments(j, rows, { override:overrideOn('pay') });
+  if(!r.ok){ toast(r.err,'err'); return; }
+  _payCtx=null; persist(); closeModal();
+  var what=jobTakesDeposit(j)?'Deposit':'Payment';
+  toast(r.count>1 ? r.count+' '+what.toLowerCase()+'s recorded · '+peso(r.total) : what+' recorded · '+peso(r.total)); render();
+}
+function recordPayment(id){ payDialog(id); }   // old name; payments are taken in the Pay dialog
 
 /* ---- Refunds ---------------------------------------------------------------
    Money handed back is a NEGATIVE payment on the same job, not a deleted one.
@@ -4690,7 +4795,7 @@ function refundDialog(id){
     '</div>'+
     field('Reason','<input id="rfReason" placeholder="e.g. voided receipt, overpayment, cancelled work" autocomplete="off">',
       'Recorded against the refund so it can be explained later.')+
-    '<p class="muted small">Owed back on this job order: <b>'+peso(refundableAmount(j))+'</b>. A payment entered wrong is fixed with <b>Correct</b>, not refunded and paid again.</p>'+
+    '<p class="muted small">Owed back on this job order: <b>'+peso(refundableAmount(j))+'</b>. A payment entered wrong is fixed by an admin with <b>Edit</b>, not refunded and paid again.</p>'+
     overrideBox('rf'),
     { onOk:'confirmRefund', okText:'Record refund' });
   setTimeout(function(){ _refundCtx=id; },10);
@@ -4707,12 +4812,15 @@ function confirmRefund(){
    A mistyped amount or method is fixed ON the original payment, so it stays on
    the day it was taken and that day's Daily Close / collections come out right
    (a refund or extra payment would land on today instead). Admins and
-   Supervisors only, a reason is required, and every change is kept in
+   Supervisors (now admins only: John, 2026-12-04, after JO-0808), a reason is required, and every change is kept in
    p.corrections with the before/after, who and when. Testable without a DOM:
    returns {ok:true} or {ok:false, err}. */
-function canCorrectPayment(){ return isAdminOrSV(); }
+function canCorrectPayment(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;   // local / pre-auth
+  return !!CURRENT_USER.isAdmin;
+}
 function correctPayment(j, idx, amount, method, reason, ref){
-  if(!canCorrectPayment()) return { ok:false, err:'Only an admin or Supervisor can correct a payment' };
+  if(!canCorrectPayment()) return { ok:false, err:'Only an admin can edit a payment' };
   var p=j && (j.payments||[])[idx]; if(!p) return { ok:false, err:'Payment not found' };
   var isR=Number(p.amount)<0;
   amount=round2(Math.abs(Number(amount)||0));
@@ -4746,12 +4854,12 @@ function correctPayment(j, idx, amount, method, reason, ref){
 }
 var _corrCtx=null;
 function correctPaymentDialog(id, idx){
-  if(!canCorrectPayment()){ toast('Only an admin or Supervisor can correct a payment','err'); return; }
+  if(!canCorrectPayment()){ toast('Only an admin can edit a payment','err'); return; }
   var j=jobById(id), p=j&&(j.payments||[])[idx]; if(!p) return;
   _corrCtx={ id:id, idx:idx };
   var isR=Number(p.amount)<0, methods=PAY_METHODS.concat(['Charge account']);
   if(methods.indexOf(p.method)<0) methods.push(p.method);
-  openModal('Correct '+(isR?'refund':'payment')+' · '+esc(j.no),
+  openModal('Edit '+(isR?'refund':'payment')+' · '+esc(j.no),
     '<p class="muted small">Recorded '+esc(fmtDate(p.date))+': <b>'+peso(Math.abs(p.amount))+'</b> by '+esc(p.method)+'. '+
       'The correction stays on that date, so that day’s Daily Close is fixed. The original amount and your reason are kept on the payment.</p>'+
     '<div class="grid2">'+
@@ -4760,13 +4868,13 @@ function correctPaymentDialog(id, idx){
     '</div>'+
     field('Reference #','<input id="cpRef" value="'+attr(p.ref||'')+'" placeholder="GCash / bank / card ref, or check # and bank" autocomplete="off">','Adding only a reference # needs no reason.')+
     field('Reason','<input id="cpReason" placeholder="e.g. encoded ₱5,000 instead of ₱500" autocomplete="off">'),
-    { onOk:'confirmCorrectPayment', okText:'Save correction' });
+    { onOk:'confirmCorrectPayment', okText:'Save edit' });
 }
 function confirmCorrectPayment(){
   var c=_corrCtx, j=c&&jobById(c.id); if(!j){ closeModal(); return; }
   var r=correctPayment(j, c.idx, val('cpAmt'), val('cpMethod'), val('cpReason'), val('cpRef'));
   if(!r.ok){ toast(r.err,'err'); return; }
-  _corrCtx=null; persist(); closeModal(); toast('Payment corrected'); render();
+  _corrCtx=null; persist(); closeModal(); toast('Payment edited'); render();
 }
 function voidedReceiptMsg(j){
   return 'Receipt '+((j&&j.orNumber)||'')+' is voided — it takes no payment and cannot be released. If the customer owes for this work, bill it on a new job order.';
@@ -7922,7 +8030,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -12353,7 +12461,7 @@ function payMethodSync(px){
    After FB-1737 (pay → refund → pay again; Janice got both payments and never the refund):
      • a refund is only for money owed back — a voided receipt or cancelled job order (all
        that was paid), or an overpayment (only the excess). A wrong payment is fixed with
-       Correct (Supervisor / admin), not refunded and re-entered.
+       Edit (admin only since 2026-12-04), not refunded and re-entered.
      • a payment can't be more than the balance (cash tendered typed instead of the amount
        due, which then gets "refunded").
    Anyone else is stopped; an admin can go past either rule by ticking Admin override, and
@@ -12370,7 +12478,7 @@ function refundGuardErr(j, amt){
   var can=refundableAmount(j);
   if(amt <= can + 0.001) return '';
   return (can>0.001 ? 'Only '+peso(can)+' is owed back on '+j.no+' (the overpayment).' : 'Nothing is owed back on '+j.no+' — it is not voided, cancelled or overpaid.')+
-    ' If a payment was entered wrong, a Supervisor or admin fixes it with Correct instead of a refund.'+
+    ' If a payment was entered wrong, an admin fixes it with Edit instead of a refund.'+
     (curUserIsAdmin() ? ' To refund anyway, tick Admin override.' : ' Only an admin can override this.');
 }
 function paymentGuardErr(j, amt, override){
@@ -12448,7 +12556,7 @@ function moneyChecksBodyHTML(rg){
     mcSection('Paid more than due', d.over.length, mcTable('<th>JO #</th><th>FB #</th><th>Plate</th><th>Billed</th><th class="r">Due</th><th class="r">Paid</th><th class="r">Over</th>',
       d.over.map(function(r){ return '<tr'+mcRowOpen(r.id)+'><td><b>'+esc(r.no)+'</b></td><td>'+orSIHTML(r.or, r.si)+'</td><td>'+esc(r.plate)+'</td><td>'+esc(fmtDate(r.billedAt))+'</td>'+
         '<td class="r">'+peso(r.due)+'</td><td class="r">'+peso(r.paid)+'</td><td class="r st-bad-t"><b>'+peso(r.over)+'</b></td></tr>'; }).join(''))+
-      '<p class="muted small">Usually cash tendered encoded instead of the amount due, or a discount applied after payment. Open the job and use <b>Correct</b>, or record a refund.</p>',
+      '<p class="muted small">Usually cash tendered encoded instead of the amount due, or a discount applied after payment. An admin opens the job and uses <b>Edit</b>, or records a refund.</p>',
       'No job has more paid than due.')+
     mcSection('Released with balance owed', d.owing.length, mcTable('<th>JO #</th><th>FB #</th><th>Plate</th><th>Billed</th><th class="r">Due</th><th class="r">Paid</th><th class="r">Owed</th>',
       d.owing.map(function(r){ return '<tr'+mcRowOpen(r.id)+'><td><b>'+esc(r.no)+'</b></td><td>'+orSIHTML(r.or, r.si)+'</td><td>'+esc(r.plate)+'</td><td>'+esc(fmtDate(r.billedAt))+'</td>'+
@@ -12461,7 +12569,7 @@ function moneyChecksBodyHTML(rg){
     mcSection('GCash / bank / card / check payments with no reference #', d.refs.length, mcTable('<th>Paid</th><th>JO # / FB #</th><th>Method</th><th class="r">Amount</th>',
       d.refs.map(function(r){ return '<tr'+mcRowOpen(r.id)+'><td>'+esc(fmtDateTime(r.date))+'</td><td><b>'+esc(r.no)+'</b>'+(r.or?' <span class="muted small">'+orSIHTML(r.or, r.si)+'</span>':'')+'</td>'+
         '<td>'+esc(r.method)+'</td><td class="r">'+peso(r.amount)+'</td></tr>'; }).join(''))+
-      '<p class="muted small">Add the reference with <b>Correct</b> on the payment, so it can be matched against the GCash / bank statement.</p>',
+      '<p class="muted small">An admin adds the reference with <b>Edit</b> on the payment, so it can be matched against the GCash / bank statement.</p>',
       'Every non-cash payment since '+fmtDate(PAYREF_SINCE)+' has a reference #.')+
     mcSection('Payment corrections', d.corr.length, mcTable('<th>Corrected</th><th>JO # / FB #</th><th>Payment of</th><th class="r">Was</th><th class="r">Now</th><th>By</th><th>Reason</th>',
       d.corr.map(function(r){ return '<tr'+mcRowOpen(r.id)+'><td>'+esc(fmtDateTime(r.at))+'</td><td><b>'+esc(r.no)+'</b>'+(r.or?' <span class="muted small">'+orSIHTML(r.or, r.si)+'</span>':'')+'</td>'+
@@ -15255,6 +15363,12 @@ if (typeof module!=='undefined' && module.exports){
    the VAT-inclusive price.
    Each send is logged on the job (custMsgs) so the desk sees who last updated
    the customer.
+
+   English (John, 2026-12-04): same layout and figures, translated wording
+   only. Language is picked automatically: the language last sent to this
+   customer (any job with the same plate or contact number), else Taglish.
+   Staff can switch Taglish / English before sending; the choice is logged
+   with the send (custMsgs[].lang), so the next update follows it.
    ========================================================================== */
 
 var CUST_STATUS_TL = {
@@ -15269,11 +15383,73 @@ var CUST_STATUS_TL = {
   C2:'May inaayos pa po pagkatapos ng final check',
   C3:'Pasado na po sa final check, inihahanda ang bill'
 };
-function custStatusTl(j){
-  if (j.stage==='Released')        return 'Na-release na po ang sasakyan';
-  if (j.stage==='Final Billing')   return 'Tapos na po ang trabaho at ready na ang bill';
-  if (j.stage==='Post Job Report') return 'Tapos na po ang trabaho, inihahanda ang bill';
-  return CUST_STATUS_TL[j.status] || 'Nasa shop po ang sasakyan';
+var CUST_STATUS_EN = {
+  A1:'Received, waiting for diagnosis',
+  A2:'Diagnosed, preparing the parts quotation',
+  A3:'Diagnosed, waiting for an available mechanic',
+  B1:'Work in progress, waiting for some parts',
+  B2:'Work in progress',
+  B3:'On hold, waiting for parts',
+  B4:'On hold for now',
+  C1:'Work done, final check and test drive left',
+  C2:'Fixing a few items after the final check',
+  C3:'Passed the final check, preparing the bill'
+};
+/* Every customer-facing phrase, per language. 'tl' = Taglish (the default). */
+var CUST_TXT = {
+  tl: {
+    hiUpdate:'Hi Sir/Ma\'am! Update po mula sa ', hiEst:'Hi Sir/Ma\'am! Estimate po mula sa ',
+    vehicle:'Sasakyan', more:function(n){ return '- …at '+n+' pang item'; },
+    released:'Na-release na po ang sasakyan', finalReady:'Tapos na po ang trabaho at ready na ang bill',
+    pjr:'Tapos na po ang trabaho, inihahanda ang bill', inShop:'Nasa shop po ang sasakyan', status:CUST_STATUS_TL,
+    running:'RUNNING BILL (hindi pa po final)', paid:'Bayad na',
+    releasedEnd:'Na-release na po ang sasakyan. Salamat po sa tiwala!',
+    ready:'READY NA PO FOR PICKUP. Pwede n\'yo na pong kunin ang sasakyan.', payAt:'Babayaran po sa pickup: ₱',
+    notReady:'HINDI PA PO READY FOR PICKUP. Ite-text po namin kayo pag pwede na kunin.',
+    thanks:'Salamat po!',
+    vatAsk:'Kung kailangan n\'yo po ang VAT-inclusive na presyo, sabihan n\'yo lang po kami.',
+    estEnd:'Estimate pa lang po ito. Reply lang po kung go na kayo para ma-schedule. Salamat po!'
+  },
+  en: {
+    hiUpdate:'Hi Sir/Ma\'am! Update from ', hiEst:'Hi Sir/Ma\'am! Estimate from ',
+    vehicle:'Vehicle', more:function(n){ return '- …and '+n+' more item'+(n>1?'s':''); },
+    released:'Your vehicle has been released', finalReady:'Work is done and the bill is ready',
+    pjr:'Work is done, preparing the bill', inShop:'Your vehicle is in the shop', status:CUST_STATUS_EN,
+    running:'RUNNING BILL (not final yet)', paid:'Paid',
+    releasedEnd:'Your vehicle has been released. Thank you for your trust!',
+    ready:'YOUR VEHICLE IS READY FOR PICKUP. You may pick it up anytime.', payAt:'Amount due at pickup: ₱',
+    notReady:'NOT YET READY FOR PICKUP. We will text you once it can be picked up.',
+    thanks:'Thank you!',
+    vatAsk:'If you need the VAT-inclusive price, just let us know.',
+    estEnd:'This is an estimate only. Just reply if you want to go ahead so we can schedule it. Thank you!'
+  }
+};
+function custLang(l){ return l==='en' ? 'en' : 'tl'; }
+function custT(l){ return CUST_TXT[custLang(l)]; }
+function custStatusText(j, lang){
+  var T=custT(lang);
+  if (j.stage==='Released')        return T.released;
+  if (j.stage==='Final Billing')   return T.finalReady;
+  if (j.stage==='Post Job Report') return T.pjr;
+  return T.status[j.status] || T.inShop;
+}
+function custStatusTl(j){ return custStatusText(j,'tl'); }
+/* Auto language: what was last sent to this customer (this job first, then any
+   job with the same plate or contact number), else Taglish. */
+function custMsgAutoLang(r){
+  if (!r) return 'tl';
+  var plate=String(r.plate||'').replace(/\s+/g,'').toUpperCase();
+  var num_=String(r.contactNumber||'').replace(/\D/g,'').slice(-10);
+  var best=null;
+  [r].concat(S.jobs||[]).forEach(function(j){
+    if (!j || !(j.custMsgs||[]).length) return;
+    var same = j===r ||
+      (plate && String(j.plate||'').replace(/\s+/g,'').toUpperCase()===plate) ||
+      (num_.length>=7 && String(j.contactNumber||'').replace(/\D/g,'').slice(-10)===num_);
+    if (!same) return;
+    (j.custMsgs||[]).forEach(function(m){ if (m && m.lang && (!best || String(m.at||'')>String(best.at||''))) best=m; });
+  });
+  return best ? custLang(best.lang) : 'tl';
 }
 function custBillFinal(j){ return j.stage==='Final Billing' || j.stage==='Released'; }
 function custReadyAuto(j){
@@ -15288,37 +15464,38 @@ function custShopName(){
   var b=(typeof libBranchName==='function') ? libBranchName() : '';
   return 'Basic by JMSI'+(b && !/basic/i.test(b) ? ' '+b : '');
 }
-function custVehicleLines(x, docLabel, docNo){
+function custVehicleLines(x, docLabel, docNo, lang){
   var veh=[x.year,x.make,x.model,x.variant].filter(function(v){ return String(v||'').trim(); }).join(' ');
-  return ['Sasakyan: '+(veh||'—'), 'Plate: '+(x.plate||'—'), docLabel+': '+(docNo||'—')];
+  return [custT(lang).vehicle+': '+(veh||'—'), 'Plate: '+(x.plate||'—'), docLabel+': '+(docNo||'—')];
 }
-function custItemLines(lines, max){
+function custItemLines(lines, max, lang){
   max=max||15;
   var out=lines.slice(0,max).map(function(l){
     var q=Number(l.qty)||0;
     return '- '+String(l.desc||'').trim()+(q>1?' x'+num(q):'')+' — '+custAmt(lineTotal(l));
   });
-  if (lines.length>max) out.push('- …at '+(lines.length-max)+' pang item');
+  if (lines.length>max) out.push(custT(lang).more(lines.length-max));
   return out;
 }
 
-/* opts: { items:true|false, ready:'auto'|'yes'|'no' } */
+/* opts: { items:true|false, ready:'auto'|'yes'|'no', lang:'tl'|'en' } */
 function custMsgJob(j, opts){
   opts=opts||{};
+  var lg=custLang(opts.lang), T=custT(lg);
   var b=runningBill(j), fin=custBillFinal(j);
   var ready = opts.ready==='yes' ? true : opts.ready==='no' ? false : custReadyAuto(j);
   var L=[];
-  L.push('Hi Sir/Ma\'am! Update po mula sa '+custShopName()+'.');
+  L.push(T.hiUpdate+custShopName()+'.');
   L.push('');
-  custVehicleLines(j,'Job Order',j.no).forEach(function(x){ L.push(x); });
+  custVehicleLines(j,'Job Order',j.no,lg).forEach(function(x){ L.push(x); });
   L.push('');
-  L.push('Status: '+custStatusTl(j));
+  L.push('Status: '+custStatusText(j,lg));
   if (String(j.customerNote||'').trim()) L.push('Note: '+String(j.customerNote).trim());
   L.push('');
-  L.push(fin ? 'FINAL BILL' : 'RUNNING BILL (hindi pa po final)');
+  L.push(fin ? 'FINAL BILL' : T.running);
   if (opts.items!==false){
     var bl=billedLines(j);
-    if (bl.length){ custItemLines(bl).forEach(function(x){ L.push(x); }); L.push(''); }
+    if (bl.length){ custItemLines(bl,0,lg).forEach(function(x){ L.push(x); }); L.push(''); }
   }
   if (b.labor) L.push('Labor: '+custAmt(b.labor));
   if (b.parts) L.push('Parts: '+custAmt(b.parts));
@@ -15326,36 +15503,37 @@ function custMsgJob(j, opts){
   if (!b.exempt && b.vat) L.push('VAT '+((S.shop&&S.shop.vatRate)||12)+'%: '+custAmt(b.vat));
   if (b.disc)  L.push('Discount: -'+custAmt(b.disc));
   L.push('TOTAL: ₱'+custAmt(b.gross));
-  if (b.paid){ L.push('Bayad na: '+custAmt(b.paid)); L.push('BALANCE: ₱'+custAmt(Math.max(0,b.balance))); }
+  if (b.paid){ L.push(T.paid+': '+custAmt(b.paid)); L.push('BALANCE: ₱'+custAmt(Math.max(0,b.balance))); }
   L.push('');
-  if (j.stage==='Released') L.push('Na-release na po ang sasakyan. Salamat po sa tiwala!');
+  if (j.stage==='Released') L.push(T.releasedEnd);
   else if (ready){
-    L.push('READY NA PO FOR PICKUP. Pwede n\'yo na pong kunin ang sasakyan.');
-    if (b.balance>0) L.push('Babayaran po sa pickup: ₱'+custAmt(b.balance));
+    L.push(T.ready);
+    if (b.balance>0) L.push(T.payAt+custAmt(b.balance));
   } else {
-    L.push('HINDI PA PO READY FOR PICKUP. Ite-text po namin kayo pag pwede na kunin.');
+    L.push(T.notReady);
   }
   L.push('');
-  L.push('Salamat po!');
+  L.push(T.thanks);
   return L.join('\n');
 }
 function custMsgEstimate(e, opts){
   opts=opts||{};
+  var lg=custLang(opts.lang), T=custT(lg);
   var lines=(e.lines||[]).filter(function(l){ return !lineNoBill(l); });
   var labor=laborTotal(lines), parts=partsTotal(lines), tot=round2(labor+parts);
   var vat=!!(S.shop && S.shop.vatReg);
   var L=[];
-  L.push('Hi Sir/Ma\'am! Estimate po mula sa '+custShopName()+'.');
+  L.push(T.hiEst+custShopName()+'.');
   L.push('');
-  custVehicleLines(e,'Estimate',e.no).forEach(function(x){ L.push(x); });
+  custVehicleLines(e,'Estimate',e.no,lg).forEach(function(x){ L.push(x); });
   L.push('');
-  if (opts.items!==false && lines.length){ custItemLines(lines).forEach(function(x){ L.push(x); }); L.push(''); }
+  if (opts.items!==false && lines.length){ custItemLines(lines,0,lg).forEach(function(x){ L.push(x); }); L.push(''); }
   if (labor) L.push('Labor: '+custAmt(labor));
   if (parts) L.push('Parts: '+custAmt(parts));
   L.push('ESTIMATED TOTAL: ₱'+custAmt(tot)+(vat?' (VAT-exclusive)':''));
-  if (vat) L.push('Kung kailangan n\'yo po ang VAT-inclusive na presyo, sabihan n\'yo lang po kami.');
+  if (vat) L.push(T.vatAsk);
   L.push('');
-  L.push('Estimate pa lang po ito. Reply lang po kung go na kayo para ma-schedule. Salamat po!');
+  L.push(T.estEnd);
   return L.join('\n');
 }
 
@@ -15374,7 +15552,8 @@ function custMsgBuild(){
   var r=custMsgRec(); if(!r) return '';
   var items=!!(document.getElementById('cmItems')||{}).checked;
   var rd=(document.getElementById('cmReady')||{}).value||'auto';
-  return _cmCtx.kind==='job' ? custMsgJob(r,{items:items, ready:rd}) : custMsgEstimate(r,{items:items});
+  var lg=custLang((document.getElementById('cmLang')||{}).value);
+  return _cmCtx.kind==='job' ? custMsgJob(r,{items:items, ready:rd, lang:lg}) : custMsgEstimate(r,{items:items, lang:lg});
 }
 function custMsgRefresh(){ var t=document.getElementById('cmText'); if(t) t.value=custMsgBuild(); custMsgLinks(); }
 function custMsgLinks(){
@@ -15390,10 +15569,12 @@ function openCustMsg(kind, id){
   var isJob=(kind==='job');
   var auto=isJob ? (custReadyAuto(r)?'ready':'hindi pa ready') : '';
   var last=isJob && (r.custMsgs||[]).length ? r.custMsgs[r.custMsgs.length-1] : null;
+  var lg=custMsgAutoLang(r);
   openModal('Message sa customer — '+(r.no||''),
     '<p class="muted small">Para kay <b>'+esc(r.contactPerson||r.owner||'customer')+'</b>'+(r.contactNumber?' · '+esc(r.contactNumber):' · <span class="amber">walang contact number</span>')+'</p>'+
     (last?'<p class="muted small">Huling update: '+esc(fmtDateTime(last.at))+(last.byName?' ni '+esc(last.byName):'')+' ('+esc(last.via)+')</p>':'')+
     '<div class="row gap" style="flex-wrap:wrap;align-items:center;margin:6px 0">'+
+      '<label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400">Language: <select id="cmLang" style="width:auto" onchange="custMsgRefresh()"><option value="tl"'+(lg==='tl'?' selected':'')+'>Taglish</option><option value="en"'+(lg==='en'?' selected':'')+'>English</option></select></label>'+
       '<label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400"><input type="checkbox" id="cmItems" style="width:auto;margin:0" checked onchange="custMsgRefresh()"> Isama ang items</label>'+
       (isJob?'<label class="small" style="display:flex;align-items:center;gap:6px;margin:0;font-weight:400">Pickup: <select id="cmReady" style="width:auto" onchange="custMsgRefresh()"><option value="auto">Auto ('+auto+')</option><option value="yes">Ready for pickup</option><option value="no">Hindi pa ready</option></select></label>':'')+
     '</div>'+
@@ -15405,6 +15586,7 @@ function openCustMsg(kind, id){
       '<a class="btn primary" id="cmSms" href="#" onclick="custMsgSent(\'sms\',true)">Text (SMS)</a>' });
   custMsgRefresh();
 }
+function custMsgSaysReady(t){ return /READY NA PO FOR PICKUP|YOUR VEHICLE IS READY FOR PICKUP/.test(String(t||'')); }
 function custMsgSent(via, isLink){
   var r=custMsgRec(); if(!r) return;
   var t=(document.getElementById('cmText')||{}).value||'';
@@ -15415,7 +15597,8 @@ function custMsgSent(via, isLink){
   if (_cmCtx.kind==='job'){
     var me=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER)||{};
     r.custMsgs=(r.custMsgs||[]).concat([{ at:new Date().toISOString(), byName:me.name||'', via:via,
-      ready:/READY NA PO FOR PICKUP/.test(t), total:runningBill(r).gross }]).slice(-20);
+      ready:custMsgSaysReady(t), total:runningBill(r).gross,
+      lang:custLang((document.getElementById('cmLang')||{}).value) }]).slice(-20);
     persist();
   }
   if (!isLink) return;   // let the sms: / viber: link open
@@ -15423,7 +15606,8 @@ function custMsgSent(via, isLink){
 
 if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { custMsgJob:custMsgJob, custMsgEstimate:custMsgEstimate, custReadyAuto:custReadyAuto,
-    custStatusTl:custStatusTl, custAmt:custAmt, canMessageCustomer:canMessageCustomer });
+    custStatusTl:custStatusTl, custStatusText:custStatusText, custAmt:custAmt, canMessageCustomer:canMessageCustomer,
+    custMsgAutoLang:custMsgAutoLang, custMsgSaysReady:custMsgSaysReady, CUST_STATUS_TL:CUST_STATUS_TL, CUST_STATUS_EN:CUST_STATUS_EN });
 }
 
 </script>
