@@ -775,7 +775,7 @@ var BRANCH = {"id":"sandbox","slug":"sandbox","name":"Basic by JMSI — Sandbox 
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-04 · f02e9e2';
+var APP_VERSION = 'v1.3.0 · 2026-12-04 · 0157052';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2988,7 +2988,7 @@ VIEWS.job = function(id){
   return '<div class="page">'+
     '<div class="page-head"><div><a class="back" onclick="go(\'jobs\')">‹ Job Orders</a>'+
       '<h1>'+esc(j.no)+' · '+esc(j.plate)+((j.year+' '+j.make+' '+j.model).trim()?' · '+esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:'')):'')+' '+statusBadge(j.status)+'</h1></div>'+
-      '<div class="row gap">'+(typeof canMessageCustomer==='function'&&canMessageCustomer()?'<button class="btn ghost" onclick="openCustMsg(\'job\',\''+j.id+'\')" title="Uniform update for the customer: vehicle, bill, pickup">💬 Message customer</button>':'')+jobPrintButtons(j)+
+      '<div class="row gap">'+(typeof canMessageCustomer==='function'&&canMessageCustomer()?'<button class="btn primary" onclick="openCustMsg(\'job\',\''+j.id+'\')" title="Uniform update for the customer: vehicle, bill, pickup">💬 Message customer</button>':'')+jobPrintButtons(j)+
         ((((typeof isAdminUser!=='function')||isAdminUser()) && j.orNumber && !jobVoided(j))
           ? '<button class="btn danger ghost" onclick="voidReceiptDialog(\''+j.id+'\')" title="Keep the record, cancel the sale">⊘ Void receipt</button>' : '')+
         ((((typeof isAdminUser!=='function')||isAdminUser()) && !j.orNumber && !jobCancelled(j))
@@ -3010,7 +3010,8 @@ VIEWS.job = function(id){
     '<div class="cols">'+
       '<div class="colmain">'+
         jobDescriptionPanel(j)+   // what the customer brought it in for, read first
-        jobCustomerUpdatePanel(j)+
+        // 'Customer update' card removed from the screen (John 2026-12-03): '💬 Message customer'
+        // replaces it. Notes already saved stay on the job and still show on the QR portal.
         jobStatusPanel(j)+
         jobTimerPanel(j)+
         jobLinesPanel(j)+
@@ -3054,13 +3055,30 @@ function logForHTML(e){
     return '<span class="chip '+(read?'ok':'gold')+'" title="'+(read?'Read '+attr(fmtDateTime(e.ack[id])):'Unread')+'">'+esc(staffName(id))+(read?' ✓':'')+'</span>';
   }).join(' ')+'</div>';
 }
+/* Long lists show the newest LIST_MAX rows, with Show all / Show less (John
+   2026-12-03). The choice is remembered per user and per list, on this device. */
+var LIST_MAX=10;
+function listPrefKey(list){
+  var u=(typeof CURRENT_USER!=='undefined' && CURRENT_USER && (CURRENT_USER.uid||CURRENT_USER.email)) || 'local';
+  return 'basic.listAll.'+u+'.'+list;
+}
+function listShowAll(list){ try{ return localStorage.getItem(listPrefKey(list))==='1'; }catch(e){ return false; } }
+function toggleListAll(list){ try{ localStorage.setItem(listPrefKey(list), listShowAll(list)?'0':'1'); }catch(e){} render(); }
+/* rows: already-sorted HTML strings. */
+function cappedList(list, rows){
+  if (rows.length<=LIST_MAX) return rows.join('');
+  var all=listShowAll(list);
+  return (all?rows:rows.slice(0,LIST_MAX)).join('')+
+    '<button class="btn sm ghost full mt8" onclick="toggleListAll(\''+list+'\')">'+(all?'▲ Show less':'▼ Show all '+rows.length)+'</button>';
+}
 function jobStatusPanel(j){
-  var log = (j.statusLog||[]).slice().reverse().map(function(e){
+  var rows = (j.statusLog||[]).slice().reverse().map(function(e){
     var tagged = logEntryFor(e).length;
     return '<div class="log-row'+(tagged?' tagged':'')+'">'+statusBadge(e.code)+'<div class="log-body">'+logForHTML(e)+
       '<div class="log-note">'+esc(e.note||'')+'</div>'+
       '<div class="log-meta">'+esc(staffName(e.by))+' · '+esc(fmtDateTime(e.time))+'</div></div></div>';
-  }).join('') || emptyState('No updates logged yet.');
+  });
+  var log = rows.length ? cappedList('jobStatusLog', rows) : emptyState('No updates logged yet.');
   var due = isUpdateDue(j) ? '<span class="amber">⚑ Update due (clipboard checkpoint passed)</span>' : '';
   return '<div class="card"><div class="card-head"><h2>Status & Clipboard Log</h2><div class="row gap">'+
     '<button class="btn sm ghost" onclick="logUpdate(\''+j.id+'\',true)" title="Log an update addressed to specific people">📣 Message someone</button>'+
@@ -14340,16 +14358,8 @@ function computeNudges(now, viewer){
   var cfg=nudgeCfg(), out=[];
   function push(n){ out.push(n); }
 
-  // 1 · Estimates waiting on the customer
-  (S.estimates||[]).forEach(function(e){
-    if (e.status==='Converted' || e.status==='Cancelled') return;
-    var h = e.createdAt ? _hoursSince(e.createdAt, now)
-          : (e.date && e.date < todayISO(now) ? 24*daysBetween(e.date, todayISO(now)) : 0);
-    if (h < cfg.estimateHours || h > 14*24) return;   // older than 2 weeks = dead draft, not a nudge
-    push({ id:'est:'+e.id, kind:h>=24?'due':'soon', roles:['SA'], staff:[e.approvedSA].filter(Boolean),
-      text:(e.no||'Estimate')+' · '+(e.plate||'walang plate')+' — wala pang OK ang customer ('+_fmtAge(h)+')',
-      act:"go('estimate','"+e.id+"')", age:h });
-  });
+  // 1 · (removed) Estimates are not reminders (John 2026-12-03): only real job
+  //     orders count, so an estimate never converted to a JO is never nagged.
 
   // 2 · Jobs stuck in one status
   (S.jobs||[]).forEach(function(j){
@@ -15343,9 +15353,8 @@ function custMsgRefresh(){ var t=document.getElementById('cmText'); if(t) t.valu
 function custMsgLinks(){
   var r=custMsgRec(), t=(document.getElementById('cmText')||{}).value||'';
   var num_=String((r&&r.contactNumber)||'').replace(/[^\d+]/g,'');
-  var sms=document.getElementById('cmSms'), vb=document.getElementById('cmViber');
+  var sms=document.getElementById('cmSms');   // Viber removed (John 2026-12-03): SMS and Copy only
   if (sms) sms.setAttribute('href','sms:'+num_+'?&body='+encodeURIComponent(t));
-  if (vb)  vb.setAttribute('href','viber://forward?text='+encodeURIComponent(t));
 }
 function openCustMsg(kind, id){
   if (!canMessageCustomer()) return;
@@ -15366,7 +15375,6 @@ function openCustMsg(kind, id){
     { width:'560px', footer:
       '<button class="btn ghost" onclick="closeModal()">Isara</button><span style="flex:1"></span>'+
       '<button class="btn ghost" onclick="custMsgSent(\'copy\')">Copy</button>'+
-      '<a class="btn ghost" id="cmViber" href="#" onclick="custMsgSent(\'viber\',true)">Viber</a>'+
       '<a class="btn primary" id="cmSms" href="#" onclick="custMsgSent(\'sms\',true)">Text (SMS)</a>' });
   custMsgRefresh();
 }
@@ -15375,7 +15383,7 @@ function custMsgSent(via, isLink){
   var t=(document.getElementById('cmText')||{}).value||'';
   if (via==='copy'){
     if (typeof navigator!=='undefined' && navigator.clipboard) navigator.clipboard.writeText(t);
-    toast('Copied — i-paste sa Messenger o Viber');
+    toast('Copied — i-paste sa Messenger');
   }
   if (_cmCtx.kind==='job'){
     var me=(typeof CURRENT_USER!=='undefined'&&CURRENT_USER)||{};
