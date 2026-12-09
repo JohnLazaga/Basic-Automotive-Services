@@ -775,7 +775,7 @@ var BRANCH = {"id":"sandbox","slug":"sandbox","name":"Basic by JMSI — Sandbox 
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-09 · d478209';
+var APP_VERSION = 'v1.3.0 · 2026-12-09 · 548f445';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -1235,8 +1235,9 @@ function bayName(id){ if(!id||id==='TBA') return 'TBA'; var b=bayById(id); retur
 function partById(id){ return (S.parts||[]).find(function(p){return p.id===id;}) || null; }
 function vehicleById(id){ return (S.vehicles||[]).find(function(v){return v.id===id;}) || null; }
 function vehicleByPlate(plate){
-  if(!plate) return null; var pn = plate.trim().toUpperCase();
-  return (S.vehicles||[]).find(function(v){return (v.plate||'').toUpperCase()===pn;}) || null;
+  // Compared without spaces/hyphens, so "ABC1234" finds a vehicle saved as "ABC 1234".
+  var pn = plateKey(plate); if(!pn) return null;
+  return (S.vehicles||[]).find(function(v){return plateKey(v.plate)===pn;}) || null;
 }
 function jobByNo(no){ return (S.jobs||[]).find(function(j){return j.no===no;}) || null; }
 function jobById(id){ return (S.jobs||[]).find(function(j){return j.id===id;}) || null; }
@@ -2507,7 +2508,7 @@ function apptForm(a){
   return '<div class="grid2">'+
     field('Date','<input id="apDate" type="date" value="'+attr(a.date||todayISO())+'">')+
     field('Time','<input id="apTime" type="time" value="'+attr(a.time||'09:00')+'">')+
-    field('Plate','<input id="apPlate" value="'+attr(a.plate||'')+'" oninput="apLookup()" placeholder="ABC 1234">')+
+    field('Plate','<input id="apPlate" value="'+attr(cleanPlate(a.plate))+'" oninput="plateInput(this);apLookup()" placeholder="ABC1234" autocapitalize="characters" autocomplete="off">')+
     field('Customer','<input id="apCust" value="'+attr(a.customer||'')+'">')+
     field('Contact #','<input id="apContact" value="'+attr(a.contactNumber||'')+'">')+
     field('Vehicle','<input id="apVeh" value="'+attr(a.vehicle||'')+'" placeholder="2019 Toyota Vios">')+
@@ -2532,7 +2533,7 @@ function editAppt(id){
       '<button class="btn primary" onclick="saveAppt(\''+id+'\')">Save</button>' });
 }
 function saveAppt(id){
-  var data={ date:val('apDate'), time:val('apTime'), plate:val('apPlate'), customer:val('apCust'),
+  var data={ date:val('apDate'), time:val('apTime'), plate:cleanPlate(val('apPlate')), customer:val('apCust'),
     contactNumber:val('apContact'), vehicle:val('apVeh'), service:val('apSvc'), assignedTo:val('apSA'),
     bayId:val('apBay'), status:val('apStatus'), notes:val('apNotes') };
   if (id){ var a=S.appointments.find(function(x){return x.id===id;}); Object.assign(a,data); }
@@ -2624,15 +2625,28 @@ function blankJob(){
    Spaces alone don't count; at least 2 letters/digits. A new car without plates
    uses its conduction sticker #. Checked on every path that makes a job order:
    intake, estimate → JO, appointment check-in, and in createJob itself. */
-function cleanPlate(p){ return String(p||'').trim().replace(/\s+/g,' ').toUpperCase(); }
+/* One plate format (John, 2026-12-09): capitals, letters and digits only, no
+   spaces or hyphens ("abc-1234", "ABC 1234" -> "ABC1234"). */
+function cleanPlate(p){ return plateKey(p); }
+/* Plate inputs: reformat as the user types, so what they see is what is saved. */
+function plateInput(el){ if(!el) return; var c=cleanPlate(el.value); if(el.value!==c) el.value=c; }
 function plateErr(p){
-  return (cleanPlate(p).replace(/[^A-Z0-9]/g,'').length>=2) ? '' :
+  return (cleanPlate(p).length>=2) ? '' :
     'Plate is required — type the plate, or the conduction sticker # for a new car';
 }
 async function createJob(base){
   base = base || {};
   var perr=plateErr(base.plate); if(perr) throw new Error(perr);
   base.plate=cleanPlate(base.plate);
+  /* A second open job order for the same plate (John, 2026-12-09): admin or
+     Supervisor only, with a reason, which stays on the new job order. */
+  var dupNote=_dupNote; _dupNote=null;
+  var openNow=openJobsForPlate(base.plate);
+  if(openNow.length){
+    if(!canDupJob()) throw new Error(dupOnlyMsg(base.plate, openNow));
+    if(moneyGuardOn() && !(dupNote && dupNote.reason)) throw new Error('Give a reason for a second open job order for '+base.plate);
+    if(dupNote) base.dupOf=dupNote;
+  }
   var depAmt = Number(base.depositAmount)||0, depM = base.depositMethod||'Cash', depRef = String(base.depositRef||'').trim(), depBank = String(base.depositBank||'').trim();
   if (depM==='Cash') depRef='';
   if (PAYBANK_METHODS.indexOf(depM)<0) depBank='';
@@ -2849,7 +2863,7 @@ function openIntake(draft){
 }
 function intakeForm(d){
   return '<div class="grid2">'+
-    field('Plate','<input id="inPlate" value="'+attr(d.plate||'')+'" oninput="intakeLookup()" placeholder="ABC 1234">')+
+    field('Plate','<input id="inPlate" value="'+attr(cleanPlate(d.plate))+'" oninput="plateInput(this);intakeLookup()" placeholder="ABC1234" autocapitalize="characters" autocomplete="off">')+
     field('Registered owner','<input id="inOwner" value="'+attr(d.owner||'')+'">')+
     field('Contact person','<input id="inCP" value="'+attr(d.contactPerson||'')+'">')+
     field('Contact #','<input id="inContact" value="'+attr(d.contactNumber||'')+'">')+
@@ -2899,11 +2913,24 @@ function openJobsForPlate(plate){
   var k=plateKey(plate); if(!k) return [];
   return (S.jobs||[]).filter(function(j){ return j.stage!=='Released' && !jobCancelled(j) && plateKey(j.plate)===k; });
 }
-var _dupProceed=null, _dupBack=null;
+var _dupProceed=null, _dupBack=null, _dupNote=null;
+function canDupJob(){ return isAdminOrSV(); }
+function dupOnlyMsg(plate, open){
+  return cleanPlate(plate)+' already has an open job order ('+open.map(function(j){ return j.no; }).join(', ')+
+    '). Add the work there. Only an admin or Supervisor can open a second one.';
+}
+/* What a second job order carries: why, who, when, and which job orders were open. */
+function dupNoteFor(plate, reason){
+  var me=(typeof CURRENT_USER!=='undefined' && CURRENT_USER) || {};
+  return { reason:String(reason||'').trim(), by:me.uid||'', byName:me.name||me.username||me.email||'',
+    at:new Date().toISOString(), openNos:openJobsForPlate(plate).map(function(j){ return j.no; }) };
+}
 function warnIfPlateOnBoard(plate, proceed, back){
   var open=openJobsForPlate(plate);
+  _dupNote=null;
   if(!open.length){ proceed(); return; }
-  _dupProceed=proceed; _dupBack=back||null;
+  _dupProceed=proceed; _dupBack=back||null; _dupPlate=cleanPlate(plate);
+  var can=canDupJob();
   openModal(esc(String(plate).toUpperCase())+' is already on the board',
     '<p class="muted small">This vehicle already has an open Job Order:</p>'+
     open.map(function(j){
@@ -2912,13 +2939,22 @@ function warnIfPlateOnBoard(plate, proceed, back){
           '<div class="muted small">In '+esc(fmtDate(j.dateIn))+'</div></div>'+
         '<button class="btn sm" onclick="dupOpen(\''+j.id+'\')">Open '+esc(j.no)+'</button></div>';
     }).join('')+
-    '<p class="muted small mt8">Add new work to the open job instead. Create a second Job Order only for separate work — and close or cancel the old one if it is finished.</p>',
+    '<p class="muted small mt8">Add new work to the open job instead. Create a second Job Order only for separate work — and close or cancel the old one if it is finished.</p>'+
+    (can ? field('Reason for a second job order','<input id="dupReason" placeholder="e.g. separate insurance claim, different customer" autocomplete="off">','Required. Saved on the new job order.')
+         : '<p class="small mt8"><b>Only an admin or Supervisor can open a second job order for this plate.</b></p>'),
     { footer:(back?'<button class="btn ghost" onclick="dupBack()">‹ Go back</button>':'<button class="btn ghost" onclick="dupCancel()">Cancel</button>')+
-        '<span style="flex:1"></span><button class="btn primary" onclick="dupProceed()">Create a new one anyway</button>', width:'520px' });
+        '<span style="flex:1"></span>'+(can?'<button class="btn primary" onclick="dupProceed()">Create a new one anyway</button>':''), width:'520px' });
 }
-function dupProceed(){ var f=_dupProceed; _dupProceed=_dupBack=null; closeModal(); if(f) f(); }
+var _dupPlate='';
+function dupProceed(){
+  if(!canDupJob()){ toast('Only an admin or Supervisor can open a second job order for this plate','err'); return; }
+  var reason=String(val('dupReason')||'').trim();
+  if(reason.length<3){ toast('Give a reason for the second job order','err'); var r=document.getElementById('dupReason'); if(r) r.focus(); return; }
+  _dupNote=dupNoteFor(_dupPlate, reason);
+  var f=_dupProceed; _dupProceed=_dupBack=null; closeModal(); if(f) f();
+}
 function dupBack(){ var f=_dupBack; _dupProceed=_dupBack=null; closeModal(); if(f) f(); }
-function dupCancel(){ _dupProceed=_dupBack=null; closeModal(); }
+function dupCancel(){ _dupProceed=_dupBack=_dupNote=null; closeModal(); }
 function dupOpen(id){ _dupProceed=_dupBack=null; closeModal(); go('job', id); }
 var _ingressDraft=null;
 function promptIncompleteIngress(missing){
@@ -4262,6 +4298,9 @@ function saveJobDetails(){
 /* ---- Stage advancement panel ---------------------------------------------- */
 function jobStagePanel(j,b){
   var html='<div class="card"><h2>Pipeline</h2>';
+  if(j.dupOf && j.dupOf.reason) html+='<div class="notes small">Second open job order for '+esc(j.plate)+
+    (j.dupOf.openNos&&j.dupOf.openNos.length?' (with '+esc(j.dupOf.openNos.join(', '))+')':'')+' — <b>'+esc(j.dupOf.reason)+'</b>'+
+    (j.dupOf.byName?' · '+esc(j.dupOf.byName):'')+'</div>';
   if (j.stage==='Job Order'){
     var canPost = j.status==='C3';
     html+='<p class="muted small">Advance to <b>Post Job Report</b> once status is <b>C3 (Release cleared)</b>. This deducts consumed parts from inventory and reveals prices on the printout.</p>'+
@@ -4983,7 +5022,7 @@ async function createEstimateFrom(base){
   var v = vehicleByPlate(base.plate);
   var estId = uid('est');   // hoisted so the number can be claimed against it
   var e = { id:estId, no:await allocateSeriesNumber('est','EST-',4, estId), date:todayISO(), createdAt:new Date().toISOString(),
-    plate:base.plate||'', owner:base.owner||(v&&v.owner)||'', contactPerson:base.contactPerson||'', contactNumber:base.contactNumber||'',
+    plate:cleanPlate(base.plate), owner:base.owner||(v&&v.owner)||'', contactPerson:base.contactPerson||'', contactNumber:base.contactNumber||'',
     address:base.address||(v&&v.address)||'',
     year:base.year||(v&&v.year)||'', make:base.make||(v&&v.make)||'', model:base.model||(v&&v.model)||'',
     odometer:base.odometer||(v&&v.odometer)||0,
@@ -5227,7 +5266,7 @@ function editVehicle(id){
   openModal(id?'Edit vehicle':'Add vehicle',
     '<div id="vehDupeMsg" class="dupewarn"></div>'+
     '<div class="grid2">'+
-    field('Plate','<input id="vehPlate" value="'+attr(v.plate||'')+'" oninput="vehPlateCheck()">')+
+    field('Plate','<input id="vehPlate" value="'+attr(cleanPlate(v.plate))+'" oninput="plateInput(this);vehPlateCheck()" placeholder="ABC1234" autocapitalize="characters" autocomplete="off">')+
     field('Registered owner','<input id="vehOwner" value="'+attr(v.owner||'')+'">')+
     field('Contact person','<input id="vehCP" value="'+attr(v.contactPerson||'')+'">')+
     field('Contact #','<input id="vehContact" value="'+attr(v.contactNumber||'')+'">')+
@@ -5270,7 +5309,7 @@ var vehCtx=null;
    this plate (case-insensitive, trimmed); excludeId is the record being edited so
    it never flags itself. Used to gate Add/Edit vehicle against duplicates. */
 function vehDupe(plate, excludeId){
-  var norm=function(p){ return (p||'').toUpperCase().replace(/\s+/g,''); };  // ignore case & spacing ("ABC 1234" == "abc1234")
+  var norm=plateKey;  // ignore case, spaces and hyphens ("ABC 1234" == "abc-1234")
   var pn=norm(plate); if(!pn) return null;
   return (S.vehicles||[]).find(function(v){ return v.id!==excludeId && norm(v.plate)===pn; }) || null;
 }
@@ -6272,6 +6311,7 @@ function mechPerfSection(list){
   '</div>';
 }
 VIEWS.productivity = function(){
+  if(typeof payWeekAutoSelect==='function') payWeekAutoSelect();   // land on the pay week that is due (part20)
   var jobs=jobsInProdPeriod(billedJobs());
   var staff=(S.staff||[]).slice().sort(function(a,b){ return kpiRoleRank(a.role)-kpiRoleRank(b.role) || String(a.name||'').localeCompare(String(b.name||'')); });
   var byId={};
@@ -6323,6 +6363,7 @@ VIEWS.productivity = function(){
   return '<div class="page"><div class="page-head"><h1>Staff Productivity</h1>'+
     '<div class="row gap"><button class="btn ghost" onclick="printMechCommission()">⎙ Mechanic commissions</button>'+
     '<button class="btn primary" onclick="printPayout()">⎙ Payout sheet</button></div></div>'+
+    (typeof payWeekCard==='function'?payWeekCard():'')+
     '<div class="row gap" style="align-items:center;flex-wrap:wrap"><div class="seg">'+seg+'</div>'+custom+
       '<span class="muted small">'+esc(prodPeriodLabel())+'</span></div>'+
     '<p class="muted small mt8">Commission is each staff member’s own admin-set rate × the job’s labor (set per person on the Staff page). The Commission column is the <b>evaluation</b> figure — shown even for staff switched off (greyed). The <b>Payout sheet</b> pays only staff with <b>Payout</b> on.</p>'+
@@ -6636,7 +6677,11 @@ VIEWS.settings = function(){
       '<button class="btn ghost" onclick="publishAllPortals()">↑ Publish all portals</button></div>'+
       '<p class="muted small">Publishing writes a minimal public snapshot (plate, service history, next service) per vehicle so customers can scan their QR without signing in. No prices, chassis, TIN or contact numbers are exposed.</p></div>'+
 
+    plateCleanupCard()+
     '<div class="card"><h2>Commission</h2>'+
+      field('Pay day (commission)','<select id="shPayDay">'+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(function(d,i){
+        return '<option value="'+i+'"'+(i===((sh.payDay!=null&&sh.payDay!=='')?Number(sh.payDay):3)?' selected':'')+'>'+d+'</option>'; }).join('')+'</select>',
+        'The pay week ends the day before. Productivity opens on the pay week that is due.')+
       field('Default rate % of labor','<input id="shComm" type="number" step="0.1" value="'+attr(sh.mechCommissionRate)+'">','Fallback rate for staff with no individual rate. Set per-staff rates (admin only) on the Staff page.')+
       '<button class="btn ghost" onclick="saveShop()">Save</button></div>'+
 
@@ -6684,6 +6729,7 @@ function saveShop(){
   if(document.getElementById('shPortal')) sh.portalUrl=val('shPortal');
   if(document.getElementById('shPinReq')) sh.portalPinRequired=checked('shPinReq');
   if(document.getElementById('shComm')) sh.mechCommissionRate=Number(val('shComm'))||0;
+  if(document.getElementById('shPayDay')) sh.payDay=Number(val('shPayDay'));
   if(document.getElementById('shSource')){ sh.partsSource=val('shSource'); sh.partsApi=val('shApi'); }
   persist(); if(typeof publishPortalShop==='function') publishPortalShop();   // sync shop details to the portal
   toast('Settings saved'); render();
@@ -6889,6 +6935,63 @@ function blankShop(){
   s.staff=[]; s.bays=[]; s.parts=[]; s.labor=[]; s.vehicles=[]; s.estimates=[]; s.jobs=[]; s.appointments=[]; s.purchaseOrders=[];
   s.counters={ est:0, jo:0, or:1000, po:0 };
   return s;
+}
+
+
+/* ---- Plate numbers: one format (John, 2026-12-09) ---------------------------
+   New plates are saved as capitals, letters and digits only. This one-time
+   cleanup rewrites the older ones in this shop: job orders, vehicles,
+   estimates, appointments. Admin only, and only once the old jobs have loaded.
+   Two vehicles that would end up with the same plate are left as they are and
+   listed, so an admin merges them by hand. A plate-only change sends nothing to
+   Janice (the plate is not part of an invoice). Testable without a DOM. */
+var PLATE_COLS=['jobs','vehicles','estimates','appointments'];
+function plateCleanupPlan(){
+  var groups={};
+  (S.vehicles||[]).forEach(function(v){ var k=cleanPlate(v.plate); if(k) (groups[k]=groups[k]||[]).push(v); });
+  var clashes=Object.keys(groups).filter(function(k){ return groups[k].length>1; })
+    .map(function(k){ return { plate:k, vehicles:groups[k].map(function(v){ return { id:v.id, plate:v.plate, owner:v.owner||'' }; }) }; });
+  var skip={}; clashes.forEach(function(c){ c.vehicles.forEach(function(v){ skip[v.id]=1; }); });
+  var counts={}, total=0;
+  PLATE_COLS.forEach(function(c){
+    counts[c]=(S[c]||[]).filter(function(r){
+      var k=cleanPlate(r.plate); return k && r.plate!==k && !(c==='vehicles' && skip[r.id]);
+    }).length;
+    total+=counts[c];
+  });
+  return { counts:counts, total:total, clashes:clashes, skip:skip };
+}
+function plateCleanupRun(){
+  if(typeof CURRENT_USER!=='undefined' && CURRENT_USER && !CURRENT_USER.isAdmin) return { ok:false, err:'Only an admin can clean up plates' };
+  if(typeof JOBS_FULL!=='undefined' && !JOBS_FULL) return { ok:false, err:'The older job orders are still loading — try again in a moment' };
+  var plan=plateCleanupPlan(), done=0;
+  PLATE_COLS.forEach(function(c){
+    (S[c]||[]).forEach(function(r){
+      var k=cleanPlate(r.plate);
+      if(!k || r.plate===k || (c==='vehicles' && plan.skip[r.id])) return;
+      r.plate=k; done++;
+    });
+  });
+  return { ok:true, changed:done, clashes:plan.clashes };
+}
+function plateCleanupCard(){
+  if(typeof CURRENT_USER!=='undefined' && CURRENT_USER && !CURRENT_USER.isAdmin) return '';
+  var p=plateCleanupPlan(), c=p.counts;
+  return '<div class="card"><h2>Plate numbers: one format</h2>'+
+    '<p class="muted small">New plates are saved as capitals with no spaces or hyphens (ABC1234). Older ones in this shop that still need it: '+
+      '<b>'+c.jobs+'</b> job orders, <b>'+c.vehicles+'</b> vehicles, <b>'+c.estimates+'</b> estimates, <b>'+c.appointments+'</b> appointments. Nothing is sent to Janice.</p>'+
+    (p.clashes.length?'<p class="small"><b>'+p.clashes.length+' plate(s) belong to more than one vehicle</b> and are left as they are — merge them in Vehicles: '+
+      p.clashes.map(function(k){ return esc(k.plate)+' ('+k.vehicles.map(function(v){ return esc(v.plate)+(v.owner?' · '+esc(v.owner):''); }).join(' / ')+')'; }).join('; ')+'</p>':'')+
+    (p.total?'<button class="btn primary" onclick="plateCleanupGo()">Clean up '+p.total+' plates</button>':'<p class="small"><b>All plates in this shop are in the one format.</b></p>')+
+  '</div>';
+}
+function plateCleanupGo(){
+  var p=plateCleanupPlan();
+  if(!p.total) return;
+  if(typeof confirm==='function' && !confirm('Rewrite '+p.total+' plates in this shop to the one format (e.g. ABC 1234 → ABC1234)?\n\n'+
+    'Saving takes a few minutes for a big shop. Keep this app open until it says All changes saved. If it is closed early, run it again: it carries on where it stopped.')) return;
+  var r=plateCleanupRun(); if(!r.ok){ toast(r.err,'err'); return; }
+  persist(); toast(r.changed+' plates cleaned up — keep the app open until All changes saved'+(r.clashes.length?' · '+r.clashes.length+' left to merge':'')); render();
 }
 
 
@@ -7345,12 +7448,12 @@ function printPayout(){
   var key=payoutPrintShouldAsk();
   if(!key){ printDoc(docPayout()); return; }
   _payoutAsked[key]=1;
-  openModal('Finalize this payout first?',
-    '<p>The payout for <b>'+esc(prodPeriodLabel())+'</b> is <b>not finalized</b> yet.</p>'+
+  openModal('Approve this payout first?',
+    '<p>The payout for <b>'+esc(prodPeriodLabel())+'</b> is <b>not approved</b> yet.</p>'+
     '<p class="muted">Installments (parts charges) and back-job deductions only move to the next piece once a payout is finalized. '+
     'If it is never finalized, next week’s sheet repeats the same pieces. Check the sheet, then finalize before you hand out the pay.</p>',
     { footer:'<button class="btn ghost" id="ppAnyway">Print anyway</button>'+
-             '<button class="btn primary" id="ppFinalize">Finalize payout</button>' });
+             '<button class="btn primary" id="ppFinalize">Approve payout</button>' });
   setTimeout(function(){
     var a=document.getElementById('ppAnyway'), f=document.getElementById('ppFinalize');
     if(a) a.onclick=function(){ closeModal(); printDoc(docPayout()); };
@@ -8047,7 +8150,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -13020,10 +13123,10 @@ function finalizePayout(){
   var err=finalizePayoutCheck(); if(err){ toast(err,'err'); return; }
   var pend=allDeductions().filter(function(d){ return d.status==='pending'; });
   var tot=round2(pend.reduce(function(t,d){ return t+d.amount; },0));
-  confirmModal('Finalize payout · '+prodPeriodLabel(),
+  confirmModal('Approve payout · '+prodPeriodLabel(),
     'This locks in the payout for these dates. '+(pend.length ? pend.length+' pending back-job / parts deduction'+(pend.length>1?'s':'')+' ('+peso(tot)+') will be taken on it and on no later payout.' : 'There are no pending back-job or parts deductions.')+
       ' Finalize after you have checked the sheet, before you hand out the pay.',
-    function(){ var r=finalizePayoutCore(); if(!r.ok){ toast(r.err,'err'); return; } persist(); toast('Payout finalized'); render(); }, 'Finalize payout');
+    function(){ var r=finalizePayoutCore(); if(!r.ok){ toast(r.err,'err'); return; } persist(); toast('Payout approved'); render(); }, 'Approve payout');
 }
 /* Testable core: undo a whole finalized payout (finalized for the wrong dates). */
 function voidPayoutCore(payoutId){
@@ -13131,7 +13234,7 @@ function comebackListHTML(can){
 function payoutStatusHTML(can){
   var fp=finalizedPayout(), open=!fp && payoutOpen(), err=open?finalizePayoutCheck():'';
   var btn = fp ? (can?' <button class="btn sm ghost" onclick="voidPayout(\''+fp.id+'\')">Undo finalize</button>':'')
-          : (open && can) ? ' <button class="btn sm primary" onclick="finalizePayout()"'+(err?' disabled title="'+attr(err)+'"':'')+'>Finalize payout</button>'+(err?' <span class="muted small">'+esc(err)+'</span>':'') : '';
+          : (open && can) ? ' <button class="btn sm primary" onclick="finalizePayout()"'+(err?' disabled title="'+attr(err)+'"':'')+'>Approve payout</button>'+(err?' <span class="muted small">'+esc(err)+'</span>':'') : '';
   return '<p class="small"><b'+(fp?'':' class="st-warn-t"')+'>'+esc(payoutStatusText())+'</b>'+btn+'</p>';
 }
 function payAdjCard(){
@@ -13142,7 +13245,7 @@ function payAdjCard(){
     '<p class="muted small">Cash advances, deductions and bonuses for this pay period. Net payout = commission (payout-on staff) + bonuses − advances and deductions. '+
       'A <b>back job</b> with an at-fault mechanic takes that mechanic’s commission on the original job off their Commission — once, on the next payout you <b>finalize</b>. '+
       'A <b>parts charge</b> (a part they damaged: a not-billed part line, or the parts on a warranty comeback) is taken the same way, at net cost, over the payouts picked there. '+
-      'To pay out: pick <b>Custom</b> with the pay week’s dates, print and check the Payout sheet, then <b>Finalize payout</b>. Printing alone takes nothing.</p>'+
+      'To pay out: the pay week is picked for you (see <b>Payout due</b> above); print and check the Payout sheet, then <b>Approve payout</b>. Printing alone takes nothing.</p>'+
     payoutStatusHTML(can)+
     partsAgreementHTML()+
     (rows.length ? '<div class="card pad0"><table class="tbl sm"><thead><tr><th>Staff</th><th class="r">Commission</th><th class="r">Adjustments</th><th class="r">Net payout</th></tr></thead><tbody>'+
@@ -13216,6 +13319,73 @@ function deletePayAdj(id){
     'Remove the '+esc(payAdjType(a.type).label.toLowerCase())+' of '+peso(Math.abs(a.amount))+' for '+esc(staffName(a.staffId))+' ('+esc(fmtDate(a.date))+')?',
     function(){ S.commadj=(S.commadj||[]).filter(function(x){ return x.id!==id; }); persist(); toast('Adjustment removed'); render(); },
     'Remove', true);
+}
+
+
+/* ---- Weekly pay week, picked automatically (John, 2026-12-09) ---------------
+   Commission is paid every Wednesday for the week Wednesday–Tuesday that ended
+   the day before (the payouts so far: Nov 4–10, 11–17, 18–24). The pay day is a
+   shop setting (S.shop.payDay, 0=Sunday … 6=Saturday; default 3 = Wednesday).
+   A pay week is DUE once it has ended and no approved payout covers it. Weeks
+   missed since the last approved payout are all listed, oldest first, because
+   installments move one piece per approved payout. Admin / Supervisor opening
+   Productivity land on the oldest due week, so nobody picks dates. */
+var _payAuto=false;
+function payDow(){ var d=S.shop && S.shop.payDay; d=Number(d); return (d>=0 && d<=6 && S.shop.payDay!=='' && S.shop.payDay!=null) ? d : 3; }
+function isoAdd(iso, n){ var d=new Date(iso+'T12:00:00'); d.setDate(d.getDate()+n); return todayISO(d); }
+function isoDow(iso){ return new Date(iso+'T12:00:00').getDay(); }
+var DOW_NAMES=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/* The pay week that ended most recently before `today` (it ends the day before a pay day). */
+function lastEndedPayWeek(today){
+  today=today||todayISO();
+  var end=isoAdd(today,-1), endDow=(payDow()+6)%7;
+  while(isoDow(end)!==endDow) end=isoAdd(end,-1);
+  return { from:isoAdd(end,-6), to:end, payday:isoAdd(end,1) };
+}
+/* Ended pay weeks with no approved payout, oldest first (at most 12 back). */
+function duePayWeeks(today){
+  var live=livePayouts().filter(function(p){ return !p.legacy; });
+  var lastTo=live.reduce(function(m,p){ return p.to>m ? p.to : m; },'');
+  var w=lastEndedPayWeek(today), out=[];
+  for(var i=0;i<12;i++){
+    if(lastTo && w.to<=lastTo) break;
+    var covered=live.some(function(p){ return p.from<=w.to && p.to>=w.from; });
+    if(!covered) out.push(w);
+    if(!lastTo) break;                          // no payout yet: only the week just ended
+    w={ from:isoAdd(w.from,-7), to:isoAdd(w.to,-7), payday:isoAdd(w.payday,-7) };
+  }
+  return out.reverse();
+}
+/* The week running now, and the day it is paid. */
+function currentPayWeek(today){ var w=lastEndedPayWeek(today); return { from:isoAdd(w.to,1), to:isoAdd(w.to,7), payday:isoAdd(w.to,8) }; }
+function setPayWeek(from, to){ PROD_PERIOD='custom'; PROD_FROM=from; PROD_TO=to; if(typeof render==='function') render(); }
+/* Land admins / Supervisors on the oldest due pay week, once per app session. */
+function payWeekAutoSelect(){
+  if(_payAuto || !canAdjustPayout()) return false;
+  _payAuto=true;
+  var due=duePayWeeks(); if(!due.length) return false;
+  PROD_PERIOD='custom'; PROD_FROM=due[0].from; PROD_TO=due[0].to; return true;
+}
+function payWeekLabel(w){ return fmtDate(w.from)+' – '+fmtDate(w.to); }
+function payWeekCard(){
+  if(!canAdjustPayout()) return '';
+  var due=duePayWeeks(), r=prodPayoutRange(), on=function(w){ return r && r.from===w.from && r.to===w.to; };
+  var day=DOW_NAMES[payDow()];
+  if(!due.length){
+    var c=currentPayWeek();
+    return '<div class="card"><p class="small"><b>All pay weeks are approved.</b> Next payout: '+esc(day)+' '+esc(fmtDate(c.payday))+
+      ' for '+esc(payWeekLabel(c))+'.</p></div>';
+  }
+  return '<div class="card"><h2>Payout due <span class="muted small">· paid every '+esc(day)+'</span></h2>'+
+    (due.length>1?'<p class="small st-warn-t"><b>'+due.length+' pay weeks are not approved yet.</b> Approve them oldest first, so installments move one piece each week.</p>':'')+
+    due.map(function(w,i){
+      return '<div class="row gap" style="align-items:center;padding:6px 0;border-bottom:1px solid var(--hair)">'+
+        '<div><b>'+esc(payWeekLabel(w))+'</b> <span class="muted small">· pay day '+esc(fmtDate(w.payday))+'</span></div><span style="flex:1"></span>'+
+        (on(w)?'<span class="small"><b>Showing below</b> — check, print, then <b>Approve payout</b></span>'
+              :'<button class="btn sm'+(i===0?' primary':'')+'" onclick="setPayWeek(\''+w.from+'\',\''+w.to+'\')">Open</button>')+
+      '</div>';
+    }).join('')+
+  '</div>';
 }
 
 
