@@ -343,6 +343,17 @@ textarea{resize:vertical} .chk{display:flex;align-items:center;gap:8px;font-size
 .jcard-for{font-size:11.5px;font-weight:600;color:#9a7400}
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0} .kv-k{color:var(--ink2)} .kv-v{font-weight:600;text-align:right}
 .notes{margin-top:10px} .notes p{margin:4px 0 0;font-size:13px}
+.jd-list{display:flex;flex-direction:column}
+.jd-row{display:grid;grid-template-columns:1fr auto;align-items:start;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.jd-row:last-child{border-bottom:0}
+.jd-check{display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13.5px;line-height:1.45;margin:0}
+.jd-check input{width:18px;height:18px;margin-top:1px;flex:0 0 auto}
+.jd-text{white-space:pre-wrap;word-break:break-word}
+.jd-row.done .jd-text{text-decoration:line-through;opacity:.6}
+.jd-note,.jd-by{grid-column:1/-1;margin-left:28px}
+.jd-note{font-size:12.5px;background:var(--canvas);border-radius:6px;padding:4px 8px;white-space:pre-wrap;word-break:break-word}
+.jd-edit-row{display:grid;grid-template-columns:1.3fr 1fr auto;gap:6px;margin-bottom:6px}
+@media (max-width:560px){.jd-edit-row{grid-template-columns:1fr auto}.jd-edit-row .jd-in-note{grid-column:1/2}}
 .jobdesc{font-size:13.5px;white-space:pre-wrap;word-break:break-word;line-height:1.5}
 .addl-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)}
 .addl-row:last-child{border-bottom:0}
@@ -775,7 +786,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-09 · 548f445';
+var APP_VERSION = 'v1.3.0 · 2026-12-10 · 36bc11c';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2874,7 +2885,7 @@ function intakeForm(d){
     field('Variant','<input id="inVariant" value="'+attr(d.variant||'')+'">')+
     field('Ingress odometer','<input id="inOdo" type="number" value="'+attr(d.odometer||'')+'">')+
     '</div>'+
-    field('Concerns / reported issues','<textarea id="inNotes" rows="3">'+esc(d.notes||'')+'</textarea>')+
+    field('Concerns / reported issues','<textarea id="inNotes" rows="3" placeholder="One concern per line">'+esc(d.notes||'')+'</textarea>','One per line — each line becomes a checklist row on the job.')+
     '<div class="grid2">'+
       field('Deposit collected (optional)','<input id="inDeposit" type="number" step="0.01" min="0" value="'+attr(d.depositAmount||'')+'" placeholder="0.00">','Recorded as a payment on the job — reduces the balance from the start.')+
     '</div>'+
@@ -3173,33 +3184,123 @@ function buildLogEntry(code, by, note, forIds){
 }
 /* ---- Job description -------------------------------------------------------
    What the unit came in for, in the customer's words — captured at Ingress as
-   "Concerns / reported issues". It sits directly under the clipboard log
-   because that is the pairing the mechanic reads: what was asked for, then
-   what has been done about it. Editable in place; the same text still shows in
-   Job Details and prints as "Service notes". */
+   "Concerns / reported issues", one concern per line. Shown as a checklist
+   (John 2026-12-10): each row can be ticked when done, and each row can carry
+   its own optional note. j.descItems = [{id,text,done,note,by,byName,at}] is the
+   source; j.notes is kept as the rows' text joined by new lines, so Job
+   Details, the IDOL library, estimates and anything reading notes still work.
+   Jobs saved before this have only j.notes: their rows are read from its lines. */
+function descLineClean(s){ return String(s||'').replace(/^\s*(?:[-•*·]|\d+[.)]|\[[ xX✓]?\])\s*/,'').trim(); }
+function descTextLines(text){
+  return String(text||'').split(/\r?\n/).map(descLineClean).filter(Boolean);
+}
+function descItems(j){
+  if(!j) return [];
+  if(Array.isArray(j.descItems)) return j.descItems;
+  return descTextLines(j.notes).map(function(t,i){ return { id:'d'+i, text:t, done:false, note:'' }; });
+}
+function descNewId(){ return 'd'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
+/* Save a list of rows on the job and keep j.notes in step. */
+function descSetItems(j, items){
+  j.descItems=(items||[]).filter(function(it){ return it && String(it.text||'').trim(); })
+    .map(function(it){ var o={ id:it.id||descNewId(), text:String(it.text).trim(), done:!!it.done, note:String(it.note||'').trim() };
+      if(o.done){ o.by=it.by||''; o.byName=it.byName||''; o.at=it.at||''; } return o; });
+  j.notes=j.descItems.map(function(it){ return it.text; }).join('\n');
+  return j.descItems;
+}
+/* Rebuild the rows from free text (Job Details' Service notes box): a line
+   that matches an existing row keeps its tick and note. */
+function descFromText(j, text){
+  var old=descItems(j).slice(), used={};
+  var items=descTextLines(text).map(function(t){
+    for(var i=0;i<old.length;i++){ if(!used[i] && old[i].text===t){ used[i]=1; return old[i]; } }
+    return { text:t, done:false, note:'' };
+  });
+  return descSetItems(j, items);
+}
+function descToggle(jid, id){
+  var j=jobById(jid); if(!j) return;
+  var items=descItems(j).map(function(it){ return Object.assign({}, it); });
+  var it=items.filter(function(x){ return x.id===id; })[0]; if(!it) return;
+  it.done=!it.done;
+  if(it.done){ it.by=(CURRENT_USER&&CURRENT_USER.id)||''; it.byName=(CURRENT_USER&&CURRENT_USER.name)||''; it.at=new Date().toISOString(); }
+  else { delete it.by; delete it.byName; delete it.at; }
+  descSetItems(j, items); persist(); render();
+}
 function jobDescriptionPanel(j){
-  var txt=String(j.notes||'').trim();
-  return '<div class="card"><div class="card-head"><h2>Job Description</h2>'+
-    '<button class="btn sm ghost" onclick="editJobDescription(\''+j.id+'\')">'+(txt?'Edit':'＋ Add')+'</button></div>'+
-    (txt? '<div class="jobdesc">'+esc(txt)+'</div>'
+  var items=descItems(j), done=items.filter(function(it){ return it.done; }).length;
+  var rows=items.map(function(it){
+    return '<div class="jd-row'+(it.done?' done':'')+'">'+
+      '<label class="jd-check"><input type="checkbox" '+(it.done?'checked ':'')+'onchange="descToggle(\''+j.id+'\',\''+it.id+'\')">'+
+      '<span class="jd-text">'+esc(it.text)+'</span></label>'+
+      '<button class="btn sm ghost jd-notebtn" onclick="editDescNote(\''+j.id+'\',\''+it.id+'\')">'+(it.note?'Edit note':'＋ Note')+'</button>'+
+      (it.note?'<div class="jd-note">'+esc(it.note)+'</div>':'')+
+      (it.done&&it.byName?'<div class="jd-by muted small">✓ '+esc(it.byName)+(it.at?' · '+esc(fmtDateTime(it.at)):'')+'</div>':'')+
+    '</div>';
+  }).join('');
+  return '<div class="card"><div class="card-head"><h2>Job Description'+
+      (items.length?' <span class="muted small">'+done+'/'+items.length+' done</span>':'')+'</h2>'+
+    '<button class="btn sm ghost" onclick="editJobDescription(\''+j.id+'\')">'+(items.length?'Edit':'＋ Add')+'</button></div>'+
+    (items.length? '<div class="jd-list">'+rows+'</div>'
         : emptyState('No description yet — what did the customer bring it in for?'))+
   '</div>';
 }
-var _descCtx=null;
+var _descCtx=null, _descRows=null;
+function descRowHTML(r, i){
+  return '<div class="jd-edit-row">'+
+    '<input class="jd-in" data-i="'+i+'" value="'+attr(r.text||'')+'" placeholder="Concern, e.g. Grinding noise on braking" oninput="_descRows['+i+'].text=this.value">'+
+    '<input class="jd-in-note" value="'+attr(r.note||'')+'" placeholder="Note (optional)" oninput="_descRows['+i+'].note=this.value">'+
+    '<button class="btn sm ghost" title="Remove" onclick="descRemoveRow('+i+')">✕</button></div>';
+}
+function descEditorHTML(){
+  return '<div id="jdRows">'+_descRows.map(descRowHTML).join('')+'</div>'+
+    '<button class="btn sm ghost" onclick="descAddRow()">＋ Add row</button>'+
+    '<div class="muted small" style="margin-top:8px">One concern per row. The note is optional. Prints on the Job Order as Service notes.</div>';
+}
+function descRedraw(focusLast){
+  var box=document.getElementById('jdRows'); if(!box) return;
+  box.innerHTML=_descRows.map(descRowHTML).join('');
+  if(focusLast){ var ins=box.querySelectorAll('.jd-in'); if(ins.length){ try{ ins[ins.length-1].focus(); }catch(e){} } }
+}
+function descAddRow(){ _descRows.push({ text:'', note:'', done:false }); descRedraw(true); }
+function descRemoveRow(i){ _descRows.splice(i,1); if(!_descRows.length) _descRows.push({ text:'', note:'', done:false }); descRedraw(false); }
 function editJobDescription(id){
   var j=jobById(id); if(!j) return;
   _descCtx=id;
-  openModal('Job description',
-    field('Concerns / reported issues',
-      '<textarea id="jdescNote" rows="4" placeholder="e.g. Grinding noise on braking, pulls right. Customer wants PMS done at the same time.">'+esc(j.notes||'')+'</textarea>',
-      'What the customer reported. Shows on the Job Order print as Service notes.'),
-    { onOk:'saveJobDescription', okText:'Save', width:'560px',
-      after:function(){ var t=document.getElementById('jdescNote'); if(t){ try{ t.focus(); }catch(e){} } } });
+  _descRows=descItems(j).map(function(it){ return Object.assign({}, it); });
+  if(!_descRows.length) _descRows.push({ text:'', note:'', done:false });
+  openModal('Job description', descEditorHTML(),
+    { onOk:'saveJobDescription', okText:'Save', width:'620px',
+      after:function(){ var t=document.querySelector('#jdRows .jd-in'); if(t){ try{ t.focus(); }catch(e){} } } });
 }
 function saveJobDescription(){
   var j=jobById(_descCtx); if(!j){ closeModal(); return; }
-  j.notes=val('jdescNote'); _descCtx=null;
+  descSetItems(j, _descRows||[]); _descCtx=null; _descRows=null;
   persist(); closeModal(); toast('Job description saved'); render();
+}
+var _descNoteCtx=null;
+function editDescNote(jid, id){
+  var j=jobById(jid); if(!j) return;
+  var it=descItems(j).filter(function(x){ return x.id===id; })[0]; if(!it) return;
+  _descNoteCtx={ jid:jid, id:id };
+  openModal('Note · '+it.text,
+    field('Note','<textarea id="jdRowNote" rows="3" placeholder="e.g. Front pads at 2mm, replaced. Rotors OK.">'+esc(it.note||'')+'</textarea>','Leave empty to remove the note.'),
+    { onOk:'saveDescNote', okText:'Save', width:'520px',
+      after:function(){ var t=document.getElementById('jdRowNote'); if(t){ try{ t.focus(); }catch(e){} } } });
+}
+function saveDescNote(){
+  var c=_descNoteCtx, j=c&&jobById(c.jid); if(!j){ closeModal(); return; }
+  var items=descItems(j).map(function(it){ return Object.assign({}, it); });
+  items.forEach(function(it){ if(it.id===c.id) it.note=val('jdRowNote'); });
+  descSetItems(j, items); _descNoteCtx=null;
+  persist(); closeModal(); toast('Note saved'); render();
+}
+/* Print: one line per row, ticked or not, with its note. */
+function descPrintHTML(j){
+  var items=descItems(j); if(!items.length) return '';
+  return '<div class="notes"><b>Service notes:</b>'+items.map(function(it){
+    return '<div>'+(it.done?'☑':'☐')+' '+esc(it.text)+(it.note?' — <i>'+esc(it.note)+'</i>':'')+'</div>';
+  }).join('')+'</div>';
 }
 
 /* ---- Customer update (shown on the QR portal) ------------------------------
@@ -4288,7 +4389,7 @@ function saveJobDetails(){
   j.inspection=j.inspection||{}; j.inspection.fuel=(val('jdFuel')===''?'':Number(val('jdFuel'))||0); j.inspection.condition=val('jdCond');
   j.siParts=String(val('jdSIP')||'').trim(); j.siLabor=String(val('jdSIL')||'').trim();
   if(typeof document!=='undefined' && document.getElementById('jdSI')) j.siRef=val('jdSI');
-  j.pmsRef=val('jdPMS'); j.notes=val('jdNotes');
+  j.pmsRef=val('jdPMS'); if(val('jdNotes')!==String(j.notes||'')) descFromText(j, val('jdNotes'));
   var v=vehicleById(j.vehicleId)||vehicleByPlate(j.plate);
   var vChanged=fillVehicleBlanks(v, j);
   persist(); if(vChanged && typeof publishPortalDoc==='function') publishPortalDoc(v.id);
@@ -7109,7 +7210,7 @@ function docJobOrder(j){
         [['Date in', fmtDate(j.dateIn)],['ETD', fmtDate(j.etd)],['Service Adviser', esc(staffName(j.saId))],
          ['Mechanic', esc(mechName(j.mechanicIds))],['Bay', esc(bayName(j.bayId))],['Job hours', num(j.jobHours)],['PMS ref', esc(j.pmsRef)]] )+
       lines+
-      (j.notes?'<div class="notes"><b>Service notes:</b> '+esc(j.notes)+'</div>':'')+
+      descPrintHTML(j)+
       '<div class="notes"><b>Inspection:</b> Fuel '+esc(fmtFuel((j.inspection||{}).fuel))+' · Lights '+esc((j.inspection||{}).lights||'None')+' · '+esc((j.inspection||{}).condition||'')+'</div>'+
       '<div class="notes"><b>Road test:</b> '+((j.inspection||{}).roadTest
         ? '☑ I authorize the shop’s mechanic to drive this vehicle on public roads to diagnose it and to confirm the repairs. The shop is not responsible for failures of the vehicle itself that occur during the road test.'
@@ -8150,7 +8251,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
