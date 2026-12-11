@@ -122,6 +122,7 @@ h2{font-size:16px;font-weight:700;letter-spacing:-.01em;margin:0 0 10px}
 .tbl.sm th,.tbl.sm td{padding:7px 10px;font-size:12.5px}
 
 /* ---- Chips / badges ---- */
+.chip.company{background:#E8F0FE;color:#1A56DB;font-size:11px;vertical-align:middle}
 .chip{display:inline-block;font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--canvas);color:var(--ink2)}
 .chip.ok{background:#e3f7ea;color:#1a7a3c} .chip.gold{background:#fff6db;color:#9a7400} .chip.due{background:#fdecec;color:var(--brand-dark)}
 .sbadge{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:7px;letter-spacing:.02em}
@@ -786,7 +787,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-10 · 36bc11c';
+var APP_VERSION = 'v1.3.0 · 2026-12-11 · 5306798';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -959,6 +960,8 @@ function discVat(job){ var d=(job&&job.discount)||{}; return d.lessVat ? jobVat(
 function discountRaw(job){
   // Warranty comeback: no charge — the whole Total Amount Due is written off.
   if (job && job.warranty) return jobSubtotal(job);
+  // Company vehicle (part30): no charge.
+  if (job && job.companyCar) return jobSubtotal(job);
   var d = job && job.discount; if(!d) return 0;
   if (d.parts!==undefined || d.labor!==undefined || d.other!==undefined || d.lessVat){
     return round2((Number(d.parts)||0)+(Number(d.labor)||0)+(Number(d.other)||0)+discVat(job));
@@ -1020,6 +1023,8 @@ function staffCommissionRate(idOrStaff){
 function _laborCommissionMap(job, includeAll){
   // Warranty comeback pays NO labor commission — the rework is on the shop.
   if (job && job.warranty) return {};
+  // Company vehicle (part30): no commission for anyone.
+  if (job && job.companyCar) return {};
   var labor = commissionLabor(job);   // subcontracted lines earn no commission
   var map = {};
   // distinct mechanics actually assigned to this job (blank / "TBA" excluded)
@@ -2385,7 +2390,7 @@ function jobCardMini(j){
     '<div class="jcard-top">'+statusBadge(j.status)+'<span class="plate">'+esc(j.plate)+'</span>'+
       (j.owner?'<span class="jcard-owner">'+esc(j.owner)+'</span>':'')+
       (due?'<span class="duedot" title="Update due">●</span>':'')+'</div>'+
-    '<div class="jcard-veh">'+esc(j.year+' '+j.make+' '+j.model)+'</div>'+
+    '<div class="jcard-veh">'+esc(j.year+' '+j.make+' '+j.model)+(j.companyCar?' '+companyBadge(j):'')+'</div>'+
     '<div class="jcard-meta"><span>'+esc(bayName(j.bayId))+'</span><span>'+esc(mechName(j.mechanicIds))+'</span></div>'+
     '<div class="jcard-meta"><span class="muted small">⏱ last log '+esc(lastLogTimeLabel(j))+'</span>'+
       (lastLogForLabel(j)?'<span class="jcard-for">'+esc(lastLogForLabel(j))+'</span>':'')+'</div>'+
@@ -2658,6 +2663,9 @@ async function createJob(base){
     if(moneyGuardOn() && !(dupNote && dupNote.reason)) throw new Error('Give a reason for a second open job order for '+base.plate);
     if(dupNote) base.dupOf=dupNote;
   }
+  /* Company vehicle (part30): admin/SV only, and it takes no deposit. */
+  if(base.companyCar && typeof canCompanyCar==='function' && canCompanyCar()){ base.companyCar=companyWho(); base.depositAmount=0; }
+  else delete base.companyCar;
   var depAmt = Number(base.depositAmount)||0, depM = base.depositMethod||'Cash', depRef = String(base.depositRef||'').trim(), depBank = String(base.depositBank||'').trim();
   if (depM==='Cash') depRef='';
   if (PAYBANK_METHODS.indexOf(depM)<0) depBank='';
@@ -2886,6 +2894,7 @@ function intakeForm(d){
     field('Ingress odometer','<input id="inOdo" type="number" value="'+attr(d.odometer||'')+'">')+
     '</div>'+
     field('Concerns / reported issues','<textarea id="inNotes" rows="3" placeholder="One concern per line">'+esc(d.notes||'')+'</textarea>','One per line — each line becomes a checklist row on the job.')+
+    ((typeof canCompanyCar==='function' && canCompanyCar())?'<label class="chk mb8"><input type="checkbox" id="inCompany"'+(d.companyCar?' checked':'')+'> Company vehicle — maintenance on our own car (no charge, no OR, no commission)</label>':'')+
     '<div class="grid2">'+
       field('Deposit collected (optional)','<input id="inDeposit" type="number" step="0.01" min="0" value="'+attr(d.depositAmount||'')+'" placeholder="0.00">','Recorded as a payment on the job — reduces the balance from the start.')+
     '</div>'+
@@ -2900,6 +2909,7 @@ function intakeSubmit(kind){
   var base={ plate:val('inPlate'), contactPerson:val('inCP'), contactNumber:val('inContact'), owner:val('inOwner'),
     address:val('inAddr'), chassis:val('inChassis'), year:val('inYear'), make:val('inMake'), model:val('inModel'), variant:val('inVariant'),
     odometer:Number(val('inOdo'))||0, notes:val('inNotes'),
+    companyCar:checked('inCompany'),
     depositAmount:Number(val('inDeposit'))||0, depositMethod:val('inDepositMethod')||'Cash', depositRef:String(val('inDepositRef')||'').trim(), depositBank:String(val('inDepositBank')||'').trim() };
   var perr=plateErr(base.plate); if (perr){ toast(perr,'err'); var pf=document.getElementById('inPlate'); if(pf) pf.focus(); return; }
   base.plate=cleanPlate(base.plate);
@@ -3048,7 +3058,7 @@ VIEWS.job = function(id){
   var bill = runningBill(j);
   return '<div class="page">'+
     '<div class="page-head"><div><a class="back" onclick="go(\'jobs\')">‹ Job Orders</a>'+
-      '<h1>'+esc(j.no)+' · '+esc(j.plate)+((j.year+' '+j.make+' '+j.model).trim()?' · '+esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:'')):'')+' '+statusBadge(j.status)+'</h1></div>'+
+      '<h1>'+esc(j.no)+' · '+esc(j.plate)+((j.year+' '+j.make+' '+j.model).trim()?' · '+esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:'')):'')+' '+statusBadge(j.status)+(j.companyCar?' '+companyBadge(j):'')+'</h1></div>'+
       '<div class="row gap">'+(typeof canMessageCustomer==='function'&&canMessageCustomer()?'<button class="btn primary" onclick="openCustMsg(\'job\',\''+j.id+'\')" title="Uniform update for the customer: vehicle, bill, pickup">💬 Message customer</button>':'')+jobPrintButtons(j)+
         ((((typeof isAdminUser!=='function')||isAdminUser()) && j.orNumber && !jobVoided(j))
           ? '<button class="btn danger ghost" onclick="voidReceiptDialog(\''+j.id+'\')" title="Keep the record, cancel the sale">⊘ Void receipt</button>' : '')+
@@ -3688,6 +3698,7 @@ function saveLineMore(){
   var data=readLine();
   if(!data.desc){ toast(data.type==='part'?'Part name required':'Description required','err'); return; }
   if(blockMissingNet(data)) return;
+  companyLineFix(j, data);
   Object.assign(data, noBillFromForm(null));
   data.id=uid('ln'); j.lines.push(data); chargeLogDiff(j, data, null); persist();
   toast('Added · '+data.desc);
@@ -3743,6 +3754,7 @@ function saveLine(){
   var why=prevLine ? chargeEditBlocked(prevLine, data, chargeAdmin()) : '';
   if(why){ toast(why,'err'); return; }
   if(blockMissingNet(data, prevLine)) return;
+  companyLineFix(j, data);
   var saved=data, before=prevLine ? { chargeTo:prevLine.chargeTo, chargeN:prevLine.chargeN, chargeAt:prevLine.chargeAt } : null;
   if(lineCtx.line){ saved=j.lines.find(function(x){return x.id===lineCtx.line;}); Object.assign(saved,data,noBillFromForm(saved)); }
   else { Object.assign(data, noBillFromForm(null)); data.id=uid('ln'); j.lines.push(data); }
@@ -4398,7 +4410,7 @@ function saveJobDetails(){
 
 /* ---- Stage advancement panel ---------------------------------------------- */
 function jobStagePanel(j,b){
-  var html='<div class="card"><h2>Pipeline</h2>';
+  var html='<div class="card"><h2>Pipeline</h2>'+companyToggleBlock(j);
   if(j.dupOf && j.dupOf.reason) html+='<div class="notes small">Second open job order for '+esc(j.plate)+
     (j.dupOf.openNos&&j.dupOf.openNos.length?' (with '+esc(j.dupOf.openNos.join(', '))+')':'')+' — <b>'+esc(j.dupOf.reason)+'</b>'+
     (j.dupOf.byName?' · '+esc(j.dupOf.byName):'')+'</div>';
@@ -4410,6 +4422,8 @@ function jobStagePanel(j,b){
         : '<div class="lock">🔒 Locked until C3. Current: '+statusBadge(j.status)+'</div>'+
           '<button class="btn sm full" onclick="quickC3(\''+j.id+'\')">Mark C3 (Release cleared)</button>');
     html+=depositBlock(j);
+  } else if (j.stage==='Post Job Report' && j.companyCar){
+    html+=companyClosePanel(j);
   } else if (j.stage==='Post Job Report'){
     html+=depositBlock(j);
     html+='<p class="muted small">Apply discounts and issue the BIR VAT invoice in <b>Final Billing</b>.</p>'+
@@ -4423,8 +4437,8 @@ function jobStagePanel(j,b){
   } else if (j.stage==='Final Billing'){
     html+= afterServiceBlock(j) + billingEditBlock(j) + jobPaymentBlock(j,b);
   } else {
-    html+='<div class="released">✓ Released'+(j.orNumber?' · '+esc(j.orNumber):'')+'<div class="muted small">'+esc(fmtDateTime(j.billedAt))+'</div></div>'+
-      chargeNoteHTML(j) + releasedPaymentsBlock(j) + afterServiceBlock(j) + billingEditBlock(j);
+    html+='<div class="released">✓ Released'+(j.orNumber?' · '+esc(j.orNumber):'')+'<div class="muted small">'+esc(fmtDateTime(j.billedAt||j.releasedAt))+'</div></div>'+
+      companyReleasedNote(j) + chargeNoteHTML(j) + (j.companyCar?'':releasedPaymentsBlock(j)) + afterServiceBlock(j) + (j.companyCar?'':billingEditBlock(j));
   }
   html+='</div>';
   return html;
@@ -4698,6 +4712,7 @@ var _issuingOR={};
 function advanceBilling(id){
   var j=jobById(id);
   if(!j || j.stage!=='Post Job Report' || j.orNumber) return;   // already issued / wrong stage
+  if(j.companyCar){ toast('Company vehicle — close it instead of billing','err'); return; }
   var asMissing=afterServiceMissing(j);
   if(asMissing.length){
     openModal('After-service notes required',
@@ -4802,7 +4817,7 @@ function payButtonHTML(j){
    still growing, so a deposit may be more than the running bill so far. From
    Final Billing on, a payment can't go over the balance (admin override). */
 function jobTakesDeposit(j){
-  return !!j && (j.stage==='Job Order' || j.stage==='Post Job Report') && !jobCancelled(j);
+  return !!j && (j.stage==='Job Order' || j.stage==='Post Job Report') && !jobCancelled(j) && !j.companyCar;
 }
 function depositBlock(j){
   if(!jobTakesDeposit(j) || !canSeeJobPrices()) return '';
@@ -5037,6 +5052,7 @@ function voidedReceiptMsg(j){
 function releaseBlockedErr(j){
   if(!j) return 'No job order';
   if(jobVoided(j)) return voidedReceiptMsg(j);
+  if(j.companyCar && !j.companyClosed) return 'Close the company job first';
   if(jobBalance(j)>0.001) return 'Balance must be fully paid';
   return '';
 }
@@ -5756,8 +5772,9 @@ function delStaff(id){
 /* A voided receipt is not a sale, so it is excluded everywhere money is counted
    — revenue, profit, commissions and receivables. The job itself stays on file
    and keeps its OR number so the series has no hole (see jobVoided). */
-function releasedJobs(){ return S.jobs.filter(function(j){return j.stage==='Released' && !jobVoided(j);}); }
-function billedJobs(){ return S.jobs.filter(function(j){return (j.stage==='Final Billing'||j.stage==='Released') && !jobVoided(j);}); }
+/* Company vehicle jobs (part30) are not sales: they are left out of both. */
+function releasedJobs(){ return S.jobs.filter(function(j){return j.stage==='Released' && !jobVoided(j) && !j.companyCar;}); }
+function billedJobs(){ return S.jobs.filter(function(j){return (j.stage==='Final Billing'||j.stage==='Released') && !jobVoided(j) && !j.companyCar;}); }
 
 function jobCostOfParts(j){
   return round2((j.lines||[]).reduce(function(s,l){
@@ -6283,7 +6300,7 @@ function prodRange(){
 }
 function jobsInProdPeriod(jobs){
   var r=prodRange();
-  return jobs.filter(function(j){ var d=localDay(j.billedAt); return d && d>=r.from && d<=r.to; });
+  return jobs.filter(function(j){ var d=localDay(j.billedAt||(j.companyClosed&&j.companyClosed.at)); return d && d>=r.from && d<=r.to; });
 }
 function setProd(p){
   PROD_PERIOD=p;
@@ -6413,7 +6430,8 @@ function mechPerfSection(list){
 }
 VIEWS.productivity = function(){
   if(typeof payWeekAutoSelect==='function') payWeekAutoSelect();   // land on the pay week that is due (part20)
-  var jobs=jobsInProdPeriod(billedJobs());
+  // Closed company vehicle jobs (part30) add hours and job counts; they earn no commission.
+  var jobs=jobsInProdPeriod(billedJobs().concat(typeof companyClosedJobs==='function'?companyClosedJobs():[]));
   var staff=(S.staff||[]).slice().sort(function(a,b){ return kpiRoleRank(a.role)-kpiRoleRank(b.role) || String(a.name||'').localeCompare(String(b.name||'')); });
   var byId={};
   var list=staff.map(function(s){ var r={ id:s.id, name:s.name, role:s.role, on:(s.commission!==false), jobs:0, hours:0, actual:0, otHit:0, otTotal:0, labor:0, commission:0, comebacks:0 }; byId[s.id]=r; return r; });
@@ -7203,7 +7221,7 @@ function docJobOrder(j){
     var cl=j.checklist&&j.checklist.created? '<div class="dtitle" style="font-size:12px;margin-top:14px">Items left in vehicle</div><div class="checks">'+
       Object.keys(j.checklist.items||{}).filter(function(k){return j.checklist.items[k];}).map(function(k){return '<div>☑ '+esc(k)+'</div>';}).join('')+'</div>'+
       (j.checklist.bodyNotes?'<div class="notes">Body: '+esc(j.checklist.bodyNotes)+'</div>':'') : '';
-    return '<div class="copy-tag">'+tag+'</div>'+ docHeader('Job Order · '+j.no)+
+    return '<div class="copy-tag">'+tag+'</div>'+ docHeader('Job Order · '+j.no)+(j.companyCar?'<div class="notes"><b>COMPANY VEHICLE — NO CHARGE</b></div>':'')+
       metaCols(
         [['Plate', esc(j.plate)],['Owner', esc(j.owner)],['Contact person', esc(j.contactPerson)],
          ['Vehicle', esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:''))],['Chassis #', esc(j.chassis)],['Ingress Odo', num(j.odometer)+' km']],
@@ -8251,7 +8269,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -12129,6 +12147,8 @@ function opexForRange(from, to){
   partsChargeSources().forEach(function(c){ if(c.recorded>=from && c.recorded<=to) add(COMMADJ_CATEGORY, -c.total); });
   // Written-off receivables (part7): company-car maintenance and bad debts, ex-VAT, on the day written off.
   writtenOffJobs().forEach(function(j){ var d=localDay(j.writeOff.at); if(d>=from && d<=to) add(WRITEOFF_CATEGORY[j.writeOff.type]||'Bad debts (written off)', writeOffExVat(j)); });
+  // Company vehicle jobs (part30): parts at cost + subcontract, on the day closed.
+  if(typeof companyExpenseRows==='function') companyExpenseRows(from, to).forEach(function(r){ add(COMPANY_CATEGORY, r.amount); });
   return { byCat:byCat, total:total };
 }
 function opexFor(m){ return opexForRange(m+'-01', m+'-'+String(daysInMonth(m)).padStart(2,'0')); }
@@ -15896,6 +15916,137 @@ if (typeof module!=='undefined' && module.exports){
   Object.assign(module.exports, { custMsgJob:custMsgJob, custMsgEstimate:custMsgEstimate, custReadyAuto:custReadyAuto,
     custStatusTl:custStatusTl, custStatusText:custStatusText, custAmt:custAmt, canMessageCustomer:canMessageCustomer,
     custMsgAutoLang:custMsgAutoLang, custMsgSaysReady:custMsgSaysReady, CUST_STATUS_TL:CUST_STATUS_TL, CUST_STATUS_EN:CUST_STATUS_EN });
+}
+
+
+/* ===== */
+
+/* ---- Company vehicle jobs (John, 2026-12-11) --------------------------------
+   Maintenance on the company's own cars. Admin or Supervisor only.
+     • No charge: the Total Amount Due is zero, there is no Final Billing, no
+       OR number and no payment. It never counts as a sale, receivable or
+       collection (releasedJobs/billedJobs leave it out).
+     • In-house labor carries no price (hours only); subcontracted labor keeps
+       its cost, because the shop really pays it.
+     • No commission for anyone (the hours still show in productivity).
+     • Closing it ("Close company job") records one company-vehicle expense:
+       the parts at cost plus any subcontract cost, on the day it is closed,
+       in Expenses & P&L under "Company vehicles". Then the car is released.
+     • Janice: the parts must leave Janice stock as an internal stock-out, not a
+       sale. That needs a Janice function that does not exist yet, so a closed
+       company job waits as j.janiceInternal.state='waiting' until it does.
+   The Receivables write-off for company vehicles (part7) stays for older jobs. */
+var COMPANY_CATEGORY = 'Company vehicles';
+function isCompanyCar(j){ return !!(j && j.companyCar); }
+function canCompanyCar(){ return typeof isAdminOrSV==='function' && isAdminOrSV(); }
+function companyWho(){
+  var u=(typeof CURRENT_USER!=='undefined' && CURRENT_USER) || {};
+  return { at:new Date().toISOString(), by:u.uid||u.id||'', byName:u.name||u.username||u.email||'' };
+}
+/* In-house labor on a company job has no price. */
+function companyLineFix(j, l){
+  if(isCompanyCar(j) && l && l.type==='labor' && !laborSubcontracted(l)) l.price=0;
+  return l;
+}
+/* Why this job cannot be switched to / from a company vehicle now, or ''. */
+function companyToggleErr(j, on){
+  if(!canCompanyCar()) return 'Only an admin or Supervisor can mark a company vehicle';
+  if(!j) return 'No job order';
+  if(jobCancelled(j)) return 'This job order is cancelled';
+  if(j.orNumber || j.billedAt) return 'Already billed — a billed job order cannot become a company vehicle';
+  if(j.companyClosed || j.stage==='Released') return 'Already closed';
+  if(on && jobPaid(j)>0.009) return 'This job order has payments — refund or edit them first';
+  if(on && (j.warranty || j.comebackOf)) return 'A comeback / warranty job cannot be a company vehicle';
+  return '';
+}
+function setCompanyCar(j, on){
+  var err=companyToggleErr(j, on); if(err) return { ok:false, err:err };
+  if(on){
+    j.companyCar=companyWho();
+    (j.lines||[]).forEach(function(l){ companyLineFix(j, l); });
+    j.discount={ parts:0, labor:0, other:0, otherNote:'' };
+  } else {
+    delete j.companyCar;
+  }
+  return { ok:true };
+}
+/* What the company job cost the shop: parts at cost + subcontracted labor. */
+function companyCost(j){
+  var parts=jobCostOfParts(j), sub=jobSubcontractCost(j);
+  return { parts:parts, sub:sub, total:round2(parts+sub) };
+}
+function companyCloseErr(j){
+  if(!canCompanyCar()) return 'Only an admin or Supervisor can close a company job';
+  if(!isCompanyCar(j)) return 'Not a company vehicle job';
+  if(j.companyClosed) return 'Already closed';
+  if(jobCancelled(j)) return 'This job order is cancelled';
+  if(j.stage!=='Post Job Report') return 'Create the Post Job Report first';
+  if(typeof afterServiceMissing==='function' && afterServiceMissing(j).length) return 'Fill out the after-service notes first';
+  return '';
+}
+/* Testable core: closes and releases. Returns {ok, cost} or {ok:false, err}. */
+function closeCompanyJob(j, odo){
+  var err=companyCloseErr(j); if(err) return { ok:false, err:err };
+  var c=companyCost(j);
+  j.companyClosed=Object.assign(companyWho(), { parts:c.parts, sub:c.sub, total:c.total });
+  j.janiceInternal={ state:'waiting', since:j.companyClosed.at };
+  finishRelease(j, Number(odo)||0);
+  return { ok:true, cost:c };
+}
+function companyClosedJobs(){
+  return (S.jobs||[]).filter(function(j){ return isCompanyCar(j) && j.companyClosed && !jobCancelled(j); });
+}
+/* Expenses & P&L (part17 opexForRange): one line per closed company job, on its closing day. */
+function companyExpenseRows(from, to){
+  return companyClosedJobs().filter(function(j){ var d=localDay(j.companyClosed.at); return d>=from && d<=to; })
+    .map(function(j){ return { job:j, amount:round2(Number(j.companyClosed.total)||0) }; });
+}
+
+/* ---- UI --------------------------------------------------------------------- */
+function companyBadge(j){ return isCompanyCar(j) ? '<span class="chip company">Company vehicle · no charge</span>' : ''; }
+function companyToggleBlock(j){
+  if(!canCompanyCar() || j.orNumber || j.companyClosed || j.stage==='Released' || jobCancelled(j)) return '';
+  if(isCompanyCar(j)) return '<div class="notes small"><b>Company vehicle</b> — no charge, no OR, no commission. '+
+      (j.companyCar.byName?'Marked by '+esc(j.companyCar.byName)+'. ':'')+
+      '<button class="btn xs ghost" onclick="companyToggleUI(\''+j.id+'\',false)">Not a company vehicle</button></div>';
+  if(j.warranty || j.comebackOf) return '';
+  return '<button class="btn xs ghost mb8" onclick="companyToggleUI(\''+j.id+'\',true)">Mark as company vehicle…</button>';
+}
+function companyToggleUI(id, on){
+  var j=jobById(id); if(!j) return;
+  var go_=function(){ var r=setCompanyCar(j, on); if(!r.ok){ toast(r.err,'err'); return; }
+    persist(); closeModal(); toast(on?j.no+' is now a company vehicle job — no charge':j.no+' is a normal job order again'); render(); };
+  if(!on){ go_(); return; }
+  openModal('Company vehicle?',
+    '<p>Mark <b>'+esc(j.no)+'</b> ('+esc(j.plate)+') as maintenance on a company car?</p>'+
+    '<ul class="small"><li>No charge: no Final Billing, no OR, no payment.</li><li>In-house labor has no price; subcontracted labor keeps its cost.</li>'+
+    '<li>No commission.</li><li>Closing it records the parts at cost (+ subcontract) as a company-vehicle expense.</li></ul>',
+    { footer:'<button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn primary" id="coYes">Mark as company vehicle</button>',
+      after:function(){ var b=document.getElementById('coYes'); if(b) b.onclick=go_; } });
+}
+/* Pipeline card at Post Job Report for a company job: close instead of billing. */
+function companyClosePanel(j){
+  var c=companyCost(j), money=canSeeJobPrices();
+  return afterServiceBlock(j)+
+    '<div class="notes small"><b>Company vehicle — no charge.</b> No Final Billing or OR. Closing records '+
+      (money?'<b>'+peso(c.total)+'</b> (parts '+peso(c.parts)+(c.sub?' + subcontract '+peso(c.sub):'')+')':'the parts at cost')+
+      ' as a company-vehicle expense and releases the car.</div>'+
+    (canCompanyCar()
+      ? field('Last service odometer','<input id="relOdo" type="number" value="'+attr(j.lastServiceOdo||j.odometer||'')+'" placeholder="reading at release">')+
+        '<button class="btn primary full mt8" onclick="closeCompanyUI(\''+j.id+'\')">Close company job &amp; release →</button>'
+      : '<div class="muted small">An admin or Supervisor closes company jobs.</div>');
+}
+function closeCompanyUI(id){
+  var j=jobById(id); var r=closeCompanyJob(j, val('relOdo'));
+  if(!r.ok){ toast(r.err,'err'); return; }
+  persist(); toast(j.no+' closed — company vehicle released'); render();
+}
+function companyReleasedNote(j){
+  if(!isCompanyCar(j) || !j.companyClosed) return '';
+  var c=j.companyClosed, ji=j.janiceInternal||{};
+  return '<div class="notes small"><b>Company vehicle</b> — closed '+esc(fmtDateTime(c.at))+(c.byName?' by '+esc(c.byName):'')+
+    (canSeeJobPrices()?' · expense '+peso(c.total):'')+
+    '<br>Janice stock-out: '+(ji.state==='posted'?'posted'+(ji.docNo?' · '+esc(ji.docNo):''):'waiting for Janice')+'</div>';
 }
 
 </script>
