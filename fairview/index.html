@@ -708,6 +708,9 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .lib-d-row i{font-style:normal;color:var(--ink2)} .lib-d-row ul{margin:0;padding-left:18px}
 .lib-st{margin:0;padding-left:20px;max-height:220px;overflow-y:auto} .lib-st li{padding:1px 0}
 .lib-real{width:100%;height:70vh;border:1px solid var(--hair);border-radius:10px;background:#fff}
+
+/* Save failed (FB-1797): impossible to miss */
+.savestate[data-st="error"]{ color:#fff; background:#D70015; padding:3px 8px; border-radius:6px; font-weight:700; }
 </style>
 </head>
 <body>
@@ -787,7 +790,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-11 · 5306798';
+var APP_VERSION = 'v1.3.0 · 2026-12-14 · 4b7d0ce';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -1124,32 +1127,43 @@ var Storage = {
 var S = null;                 // the single state object
 var SAVE_TIMER = null;
 
+var SAVE_RETRY = null, SAVE_FAILS = 0;
 function persist(){
   if (typeof syncLessVatAll==='function') syncLessVatAll();       // Less VAT follows the bill's VAT (part4)
   if (typeof trackBillChanges==='function') trackBillChanges();   // log a bill changed after payment (part18)
   // debounced save with indicator. In cloud mode, sync changed records to
   // Firestore; otherwise fall back to the local storage adapter.
+  // A save that fails no longer reads "All changes saved" (FB-1797): the
+  // indicator turns red and the save is retried (5 s, backing off to 1 min) until it lands.
   setSaveState('saving');
   if (SAVE_TIMER) clearTimeout(SAVE_TIMER);
+  if (SAVE_RETRY){ clearTimeout(SAVE_RETRY); SAVE_RETRY = null; }
   SAVE_TIMER = setTimeout(function(){
+    SAVE_TIMER = null;
+    function failed(e){ if(e) console.error('save failed', e); setSaveState('error');
+      var wait = Math.min(60000, 5000*Math.pow(2, SAVE_FAILS++));    // 5 s, 10 s, 20 s, 40 s, then every minute
+      SAVE_RETRY = setTimeout(function(){ SAVE_RETRY=null; persist(); }, wait); }
+    function done(){ SAVE_FAILS = 0; setSaveState('saved'); }
     if (typeof dataLocal==='function' && dataLocal()){
-      localPersist().then(function(){ setSaveState('saved'); })
-        .catch(function(e){ console.error('local save failed', e); setSaveState('saved'); });
+      localPersist().then(done).catch(failed);
     } else if (typeof cloudOn==='function' && cloudOn() && typeof FB!=='undefined' && FB && FB.ready && FB.user){
-      cloudPersist().then(function(){ setSaveState('saved'); })
-        .catch(function(e){ console.error('cloud save failed', e); setSaveState('saved'); });
+      cloudPersist().then(function(fails){ if (fails) failed(); else done(); }).catch(failed);
     } else {
       Storage.set(STORE_KEY, JSON.stringify(S)).then(function(){ setSaveState('saved'); });
     }
   }, 400);
 }
+var SAVE_STATE = 'saved';
 function setSaveState(st){
+  SAVE_STATE = st;
   if (typeof document==='undefined') return;
   var el = document.getElementById('saveState');
   if (!el) return;
-  el.textContent = st==='saving' ? 'Saving…' : 'All changes saved';
+  el.textContent = st==='saving' ? 'Saving…' : st==='error' ? '⚠ NOT saved — retrying… keep this page open' : 'All changes saved';
   el.setAttribute('data-st', st);
 }
+/* True while something on this screen has not reached the server yet. */
+function savePending(){ return SAVE_STATE==='saving' || SAVE_STATE==='error'; }
 
 function counters(){ return S.counters; }
 /* Highest numeric suffix already used by records of this kind — so a stale/behind
@@ -1594,7 +1608,7 @@ function updSafeToReload(){
   if (typeof document==='undefined') return false;
   if (Date.now()-_lastInput < UPD_IDLE_MS) return false;
   if (typeof modalOpen==='function' && modalOpen()) return false;
-  var st=document.getElementById('saveState'); if (st && st.getAttribute('data-st')==='saving') return false;   // a save is queued or in flight
+  if (typeof savePending==='function' && savePending()) return false;   // a save is queued, in flight or failed
   if (typeof ROUTE!=='undefined' && (ROUTE.view==='pmsform' || ROUTE.view==='photoup')) return false;
   var ae=document.activeElement;                                                         // someone left text in a box
   if (ae && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && !(ae.classList && ae.classList.contains('searchbox')) && String(ae.value||'').trim()) return false;
@@ -1611,7 +1625,17 @@ function updAutoReload(ver){
   try{ sessionStorage.setItem(key, JSON.stringify({ v:ver, t:now })); }catch(e){}
   location.reload();
 }
+/* Closing / refreshing the tab with a save still pending or failed loses it:
+   there is no offline cache, an unconfirmed write lives only in memory
+   (FB-1797). Ask the browser to confirm first. */
+function installUnloadGuard(){
+  if (typeof window==='undefined' || !window.addEventListener) return;
+  window.addEventListener('beforeunload', function(e){
+    if (typeof savePending==='function' && savePending()){ e.preventDefault(); e.returnValue=''; return ''; }
+  });
+}
 function startUpdateChecker(){
+  installUnloadGuard();
   if (typeof window==='undefined' || typeof fetch!=='function') return;
   if (typeof cloudOn==='function' && !cloudOn()) return;   // skip the local/dev build
   ['pointerdown','keydown','touchstart','input','wheel'].forEach(function(ev){
@@ -4736,6 +4760,9 @@ function advanceBilling(id){
   allocateOrNumber(id).then(function(orNo){
     j.orNumber=orNo; j.billedAt=new Date().toISOString(); j.stage='Final Billing';
     delete _issuingOR[id]; persist();
+    /* Write the billed job NOW and wait for the server (FB-1797): until it
+       lands, the FB number exists only on this screen. */
+    confirmBillingSaved(id);
     /* Republish the customer portal NOW, not only at release.
        portalDataForVehicle() already includes Final Billing jobs, but the only
        publish triggers were release and a vehicle edit — so between billing and
@@ -4745,11 +4772,32 @@ function advanceBilling(id){
        been handed the receipt. */
     var pv = vehicleById(j.vehicleId);
     if(pv && typeof publishPortalDoc==='function') publishPortalDoc(pv.id);
-    toast('Final Billing issued · '+orNo); render();
+    render();
   }).catch(function(err){
     delete _issuingOR[id];
     toast('Could not assign a final billing number — please try again.'+(err&&err.message?' ('+err.message+')':''),'err');
   });
+}
+
+/* Wait for the server to hold this job, then say so. If it can't be saved,
+   say THAT loudly, keep printing blocked and offer a retry (FB-1797). */
+function confirmBillingSaved(id){
+  var j=jobById(id); if(!j) return Promise.resolve(false);
+  var save = (typeof saveJobNow==='function') ? saveJobNow(id) : Promise.resolve(true);
+  return save.then(function(){
+    toast('Final Billing issued · '+j.orNumber+' · saved'); return true;
+  }, function(err){
+    billingNotSavedModal(id, err); return false;
+  });
+}
+function billingNotSavedModal(id, err){
+  var j=jobById(id); if(!j || typeof document==='undefined') return;
+  openModal('⚠ Final Billing NOT saved yet',
+    '<p><b>'+esc(j.orNumber||'')+'</b> was issued to <b>'+esc(j.no||'')+'</b>, but the job has <b>not</b> reached the server yet.</p>'+
+    '<p class="muted small">Do not print or hand over the receipt and do not close this page. Check the internet connection, then tap <b>Retry save</b>.'+
+      (err&&err.message?' ('+esc(err.message)+')':'')+'</p>',
+    { footer:'<button class="btn ghost" onclick="closeModal()">Close</button>'+
+      '<button class="btn primary" onclick="closeModal();confirmBillingSaved(\''+id+'\')">Retry save</button>', width:'480px' });
 }
 
 function jobPaymentBlock(j,b){
@@ -7419,6 +7467,17 @@ function billingBody(j, rel){
 }
 /* Final Billing prints with the Vehicle Release Form behind it (part21). */
 function printBilling(id){
+  /* Never print a receipt the server doesn't have (FB-1797). Usually the job
+     is already saved and this prints at once; otherwise save first, then print. */
+  if (typeof cloudJobDirty==='function' && cloudJobDirty(id)){
+    toast('Saving before printing…');
+    saveJobNow(id).then(function(){ printBillingNow(id); },
+      function(err){ if(typeof billingNotSavedModal==='function') billingNotSavedModal(id, err); });
+    return;
+  }
+  printBillingNow(id);
+}
+function printBillingNow(id){
   var j=jobById(id);
   var rel=(typeof billingReleaseForm==='function') ? billingReleaseForm(j) : null;
   printDoc(rel ? docBillingWithRelease(j, rel) : docBilling(j));
@@ -8269,7 +8328,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -8814,7 +8873,8 @@ async function cloudFetchState_noop(){}  /* reserved */
 
 /* ---- Write path: diff S against last snapshot, sync changes -------------- */
 async function cloudPersist(){
-  if (!FB.ready || !FB.user || _applyingRemote) return;
+  if (!FB.ready || !FB.user || _applyingRemote) return 0;
+  var fails = 0;                 // writes that did not land: persist() shows "Not saved" and retries
   var amAdmin = !!(typeof CURRENT_USER!=='undefined' && CURRENT_USER && CURRENT_USER.isAdmin);
   // meta/shop (settings + permissions) is ADMIN-ONLY at the DB level. Only an
   // admin attempts it; everyone else just acknowledges the change locally so it
@@ -8844,16 +8904,47 @@ async function cloudPersist(){
         await bcol(c).doc(id).set(plain(docForm));
         prev[id] = js;                                          // mark synced only on success
         costNoteSent(c, docForm);
-      } catch(e){ console.error('save '+c+'/'+id, e); }         // keep stale -> retried next save
+      } catch(e){ fails++; console.error('save '+c+'/'+id, e); } // keep stale -> retried next save
     }
     // deletes (gone from S)
     var prevIds = Object.keys(prev);
     for (var d=0; d<prevIds.length; d++){ var did=prevIds[d];
-      if(!cur[did]){ try { await bcol(c).doc(did).delete(); delete prev[did]; } catch(e){ console.error('del '+c+'/'+did, e); } }
+      if(!cur[did]){ try { await bcol(c).doc(did).delete(); delete prev[did]; } catch(e){ fails++; console.error('del '+c+'/'+did, e); } }
     }
   }
   await cloudPersistPhotos();     // job photos sync as their own docs in `jobphotos`
   await cloudPersistPmsPhotos();  // PMS inspection photos sync as their own docs in `pmsphotos`
+  return fails;
+}
+
+/* ---- Save ONE job now and wait for the server (FB-1797, 2026-12-14) -------
+   Sudipen JO-0708: on Dec 11 the Secretary filled in the after-service notes,
+   Supervisor, Secretary and discount, got FB-1797 and printed the receipt, all
+   within seconds. The number claim is its own transaction and landed; the JOB
+   was still waiting in persist()'s 400 ms debounce / in flight when the page
+   went away, and with no offline cache an unconfirmed write lives only in
+   memory. The receipt was in the customer's hand while the job still sat at
+   Post Job Report with no FB number and no payment.
+   So billing now writes the job straight away and waits for the server's OK,
+   and a Final Billing is never printed from a job the server hasn't confirmed.
+   Resolves true once the server holds this job exactly as it is on screen.
+   Rejects on a denied write, or after `ms` with no answer (offline: Firestore
+   would otherwise wait forever). */
+function cloudJobDirty(id){
+  if (!(typeof cloudOn==='function' && cloudOn() && typeof FB!=='undefined' && FB && FB.ready && FB.user)) return false;
+  var j = jobById(id); if (!j) return false;
+  return (_cloudSnap.jobs||{})[id] !== JSON.stringify(cloudDocForm('jobs', j));
+}
+function saveJobNow(id, ms){
+  if (!cloudJobDirty(id)) return Promise.resolve(true);    // already on the server (or not a cloud build)
+  var j = jobById(id), df = cloudDocForm('jobs', j), js = JSON.stringify(df);
+  var write = bcol('jobs').doc(id).set(plain(df)).then(function(){
+    (_cloudSnap.jobs || (_cloudSnap.jobs = {}))[id] = js;  // same baseline cloudPersist() uses
+    costNoteSent('jobs', df);
+    return true;
+  });
+  var wait = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('no answer from the server — check the internet')); }, ms||15000); });
+  return Promise.race([write, wait]);
 }
 
 function rememberSnap(){
