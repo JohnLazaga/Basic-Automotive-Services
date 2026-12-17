@@ -711,6 +711,31 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 /* Save failed (FB-1797): impossible to miss */
 .savestate[data-st="error"]{ color:#fff; background:#D70015; padding:3px 8px; border-radius:6px; font-weight:700; }
+
+/* ---- Morning Huddle (part31) ---- */
+.hud-card{padding:14px 16px;margin-bottom:12px}
+.hud-card.stuck{border-left:4px solid var(--red,#d70015)}
+.hud-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:2px}
+.hud-plate{font-weight:700;letter-spacing:.04em;margin-left:6px}
+.hud-pill{font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--hair);white-space:nowrap}
+.hud-pill.gA{background:#e8f0fe;color:#1a56c4}.hud-pill.gB{background:#fff4e0;color:#8a5300}.hud-pill.gC{background:#e6f6ea;color:#1d7a35}
+.hud-pill.stuck{background:#fde8e8;color:#b00020}
+.hud-why{color:var(--red,#d70015);font-weight:700;font-size:12.5px;margin:4px 0}
+.hud-row{font-size:13px;padding:3px 0;display:flex;gap:8px;align-items:baseline}
+.hud-l{font-size:11px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;min-width:70px}
+.hud-parts{display:flex;flex-wrap:wrap;gap:5px}
+.hud-part{font-size:12px;padding:2px 8px;border-radius:6px;border:1px solid var(--hair)}
+.hud-part.in{color:#1d7a35}.hud-part.out{color:#b00020;border-color:#f3c2c2}.hud-part.tap{cursor:pointer}
+.hud-notes{margin-top:8px;border-top:1px dashed var(--hair);padding-top:6px}
+.hud-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;padding:3px 0}
+.hud-note.done .hud-nt{text-decoration:line-through;color:var(--ink2)}
+.hud-note.sugg{opacity:.85;border:1px dashed var(--hair);border-radius:8px;padding:3px 8px;margin:3px 0}
+.hud-tag{font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--ink2)}
+.hud-own{font-size:12px;color:var(--ink2);font-weight:600}
+.hud-present{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.hud-mine .hud-note{border-bottom:1px solid var(--hair)}
+.hud-note input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;padding:0}
+.hud-note .hud-nt{flex:0 1 auto}
 </style>
 </head>
 <body>
@@ -790,7 +815,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-17 · 8177292';
+var APP_VERSION = 'v1.3.0 · 2026-12-17 · e8e8612';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -1004,10 +1029,28 @@ function vatSplit(base, S){
    NO fallback: a blank/unset rate means NO commission (0). The shop default rate
    is the MECHANIC pool rate only — it must not leak onto non-mechanic roles.
    Mechanics do NOT use this — they split the shop-rate pool evenly (see below). */
+/* Pay fields live in S.staffpay (one record per staff id), not on the staff
+   records everyone downloads (2026-12-17). Older data still on the staff
+   record is read until an admin's app moves it (migrateStaffPay, part11). */
+var STAFF_PAY_FIELDS = ['commissionRate','commissionBase','commission'];
+function staffPayRec(id){ return (S.staffpay||[]).find(function(p){ return p && p.id===id; }) || null; }
+function staffPayVal(s, k){
+  if(!s) return undefined;
+  var p = staffPayRec(s.id);
+  if(p && Object.prototype.hasOwnProperty.call(p,k)) return p[k];
+  return s[k];
+}
+function staffPaySet(id, k, v){
+  if(!Array.isArray(S.staffpay)) S.staffpay = [];
+  var p = staffPayRec(id); if(!p){ p = { id:id }; S.staffpay.push(p); }
+  p[k] = v; p.updatedAt = new Date().toISOString();
+  var s = staffById(id); if(s) delete s[k];
+  return p;
+}
 function staffCommissionRate(idOrStaff){
   var s = (idOrStaff && typeof idOrStaff==='object') ? idOrStaff : staffById(idOrStaff);
   if(!s) return 0;
-  var r = s.commissionRate;
+  var r = staffPayVal(s, 'commissionRate');
   if(r===undefined || r===null || r==='') return 0;   // no rate set → no commission (no mechanic-default fallback)
   return Number(r)||0;
 }
@@ -1066,7 +1109,7 @@ function jobLaborCommission(job, S){
    an individual off via the Staff Productivity toggle (sets staff.commission=false). */
 function commissionEligible(idOrStaff){
   var s = (idOrStaff && typeof idOrStaff==='object') ? idOrStaff : staffById(idOrStaff);
-  return !!s && s.commission !== false;
+  return !!s && staffPayVal(s, 'commission') !== false;
 }
 
 /* ---- Per-mechanic labor timer -------------------------------------------- */
@@ -1445,6 +1488,7 @@ function updateThemeBtn(){
 var NAV = [
   { group:'OPERATIONS', items:[
     { id:'board', label:'Board', icon:'▦' },
+    { id:'huddle', label:'Morning Huddle', icon:'☀', cap:'huddle' },
     { id:'appointments', label:'Appointments', icon:'▤', cap:'appointments' },
     { id:'jobs', label:'Job Orders', icon:'▧' },
     { id:'estimates', label:'Estimates', icon:'✎', cap:'estimates' },
@@ -2260,7 +2304,7 @@ VIEWS.board = function(){
   var search='<input class="searchbox" id="boardSearch" value="'+attr(BOARD_Q)+'" oninput="boardSearch(this.value)" placeholder="Search JO # / FB # / plate / owner / make / model / mechanic…" autocomplete="off">';
   return '<div class="page">'+
     '<div class="page-head"><h1>Operations Board</h1><div class="row gap wrap">'+search+toggle+'</div></div>'+
-    messageStrip()+ (typeof nudgeStrip==='function'?nudgeStrip():'')+ alertStrip()+ boardKPIs()+ '<div id="boardBody">'+boardBody()+'</div>'+
+    messageStrip()+ (typeof nudgeStrip==='function'?nudgeStrip():'')+ (typeof huddleMineStrip==='function'?huddleMineStrip():'')+ alertStrip()+ boardKPIs()+ '<div id="boardBody">'+boardBody()+'</div>'+
   '</div>';
 };
 
@@ -5856,16 +5900,18 @@ var ROLES=['SV','SA','SM','Mechanic','Parts Salesman','Secretary'];
 VIEWS.staff = function(){
   var dflt = (S.shop.mechCommissionRate||0);
   var admin = (typeof isAdminUser!=='function') || isAdminUser();
+  var payOk = (typeof canSeeCommissions!=='function') || canSeeCommissions();   // commissions: admin / SV / granted only
   var rows=S.staff.map(function(s){
-    var hasOwn = !(s.commissionRate===undefined||s.commissionRate===null||s.commissionRate==='');
-    var eff = hasOwn ? Number(s.commissionRate)||0 : dflt;
-    var rateCell = admin
+    var own = staffPayVal(s,'commissionRate');
+    var hasOwn = !(own===undefined||own===null||own==='');
+    var eff = hasOwn ? Number(own)||0 : dflt;
+    var rateCell = !payOk ? '<span class="muted small">admin / Supervisor only</span>' : admin
       ? '<input type="number" step="0.1" min="0" value="'+attr(eff)+'" style="width:72px" onchange="setStaffCommissionRate(\''+s.id+'\',this.value)">% '+(hasOwn?'':'<span class="muted small">(default)</span>')
       : esc(eff+'% of labor'+(hasOwn?'':' (default)'));
     return '<tr><td><b>'+esc(s.name)+'</b>'+(s.nickname?' <span class="muted small">“'+esc(s.nickname)+'”</span>':'')+'</td><td>'+chip(roleLabel(s.role))+'</td><td>'+rateCell+'</td>'+
       '<td class="r"><button class="ic" onclick="editStaff(\''+s.id+'\')">✎</button><button class="ic" onclick="delStaff(\''+s.id+'\')">✕</button></td></tr>';
   }).join('');
-  var ruleCard = '<div class="card"><div class="card-head"><h2>Commission</h2></div>'+
+  var ruleCard = !payOk ? '' : '<div class="card"><div class="card-head"><h2>Commission</h2></div>'+
     '<p class="muted small">Commission is set <b>per staff member</b> below — each earns their own rate × the job\'s labor on jobs they\'re assigned to. '+(admin?'Only admins can change rates.':'Rates are set by an admin.')+'</p>'+
     '<div class="row gap" style="align-items:center">'+
       '<span>Default rate for staff with no rate set:</span>'+
@@ -5877,11 +5923,12 @@ VIEWS.staff = function(){
     '<div class="card pad0"><table class="tbl"><thead><tr><th>Name</th><th>Role</th><th>Commission rate</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
 };
 function setShopCommissionRate(v){ if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Admins only','err');return;} S.shop.mechCommissionRate=Math.max(0,Number(v)||0); persist(); toast('Default rate set to '+S.shop.mechCommissionRate+'%'); render(); }
-function setStaffCommissionRate(id,v){ if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Admins only','err');return;} var s=staffById(id); if(!s) return; s.commissionRate=Math.max(0,Number(v)||0); persist(); toast(esc(s.name)+' → '+s.commissionRate+'%'); render(); }
-function toggleStaffCommission(id,on){ var s=staffById(id); if(!s) return; s.commission=!!on; persist(); toast(on?'Included in payout':'Excluded from payout'); render(); }
+function setStaffCommissionRate(id,v){ if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Admins only','err');return;} var s=staffById(id); if(!s) return; var r=Math.max(0,Number(v)||0); staffPaySet(id,'commissionRate',r); persist(); toast(esc(s.name)+' → '+r+'%'); render(); }
+function toggleStaffCommission(id,on){ if(typeof isAdminUser==='function'&&!isAdminUser()){toast('Admins only','err');return;} var s=staffById(id); if(!s) return; staffPaySet(id,'commission',!!on); persist(); toast(on?'Included in payout':'Excluded from payout'); render(); }
 function editStaff(id){ var s=id?staffById(id):{};
   var admin = (typeof isAdminUser!=='function') || isAdminUser();
-  var rateField = admin ? field('Commission rate % of labor','<input id="stRate" type="number" step="0.1" min="0" value="'+attr(s.commissionRate!==undefined&&s.commissionRate!==''?s.commissionRate:'')+'" placeholder="blank = no commission">','Admin-set, for non-mechanic roles (SA, assessor, parts salesman): own rate × labor. Blank = no commission. Mechanics ignore this — they split the shop default rate ('+(S.shop.mechCommissionRate||0)+'%) evenly per job.') : '';
+  var ownR = id ? staffPayVal(s,'commissionRate') : undefined;
+  var rateField = admin ? field('Commission rate % of labor','<input id="stRate" type="number" step="0.1" min="0" value="'+attr(ownR!==undefined&&ownR!==null&&ownR!==''?ownR:'')+'" placeholder="blank = no commission">','Admin-set, for non-mechanic roles (SA, assessor, parts salesman): own rate × labor. Blank = no commission. Mechanics ignore this — they split the shop default rate ('+(S.shop.mechCommissionRate||0)+'%) evenly per job.') : '';
   openModal(id?'Edit staff':'Add staff',
     '<div class="grid2">'+field('Name','<input id="stName" value="'+attr(s.name||'')+'">')+
     field('Nickname','<input id="stNick" value="'+attr(s.nickname||'')+'" placeholder="optional">')+'</div>'+
@@ -5892,8 +5939,9 @@ var stCtx=null;
 function saveStaff(){ var data={ name:val('stName'), nickname:val('stNick'), role:val('stRole') };
   if(!data.name){toast('Name required','err');return;}
   var admin = (typeof isAdminUser!=='function') || isAdminUser();
-  if(admin && document.getElementById('stRate')){ var rv=val('stRate'); data.commissionRate = (rv===''||rv===null||rv===undefined) ? '' : Math.max(0,Number(rv)||0); }
+  var rate; if(admin && document.getElementById('stRate')){ var rv=val('stRate'); rate = (rv===''||rv===null||rv===undefined) ? '' : Math.max(0,Number(rv)||0); }
   if(stCtx){ Object.assign(staffById(stCtx),data); } else { data.id=uid('st'); S.staff.push(data); }
+  if(rate!==undefined) staffPaySet(stCtx||data.id,'commissionRate',rate);
   persist(); closeModal(); render(); }
 function delStaff(id){
   if (typeof requireDelete==='function' && !requireDelete('staff records')) return;
@@ -6572,7 +6620,7 @@ VIEWS.productivity = function(){
   var jobs=jobsInProdPeriod(billedJobs().concat(typeof companyClosedJobs==='function'?companyClosedJobs():[]));
   var staff=(S.staff||[]).slice().sort(function(a,b){ return kpiRoleRank(a.role)-kpiRoleRank(b.role) || String(a.name||'').localeCompare(String(b.name||'')); });
   var byId={};
-  var list=staff.map(function(s){ var r={ id:s.id, name:s.name, role:s.role, on:(s.commission!==false), jobs:0, hours:0, actual:0, otHit:0, otTotal:0, labor:0, commission:0, comebacks:0 }; byId[s.id]=r; return r; });
+  var list=staff.map(function(s){ var r={ id:s.id, name:s.name, role:s.role, on:commissionEligible(s), jobs:0, hours:0, actual:0, otHit:0, otTotal:0, labor:0, commission:0, comebacks:0 }; byId[s.id]=r; return r; });
   jobs.forEach(function(j){
     // Evaluation figure: pool split among EVERYONE assigned, ignoring the payout toggle.
     var cm=jobLaborCommissionMapAll(j,S); var lab=inHouseLabor(j.lines);   // subcontracted work is not theirs
@@ -8418,7 +8466,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, canResetPwOf:canResetPwOf, fnResetError:_fnResetError, setIsOwner:function(v){ IS_OWNER=!!v; }, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, moneyCollectionsAllowed:moneyCollectionsAllowed, mergeJobForms:mergeJobForms, mergePayments:mergePayments, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, canResetPwOf:canResetPwOf, fnResetError:_fnResetError, setIsOwner:function(v){ IS_OWNER=!!v; }, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, moneyCollectionsAllowed:moneyCollectionsAllowed, canSeeCommissions:canSeeCommissions, migrateStaffPay:migrateStaffPay, staffPayVal:staffPayVal, staffPaySet:staffPaySet, staffCommissionRate:staffCommissionRate, plForRange:plForRange, mergeJobForms:mergeJobForms, mergePayments:mergePayments, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -8692,6 +8740,7 @@ async function onSignedIn(user){
   }
   applyTheme((S.shop && S.shop.theme) || 'light');
   cloudSubscribe();
+  try { var _sp = migrateStaffPay(); if (_sp) console.log('Moved commission rates of '+_sp+' staff to staffpay'); } catch(e){ console.error('staffpay move', e); }
   subscribeApptRequests();          // live customer appointment requests
   subscribePortalClaims();          // customer portal PIN claims (if rules deployed)
   render();
@@ -8716,7 +8765,9 @@ function renderCloudLoading(){
    - Writes go through cloudPersist(): diff S vs last snapshot, upsert/delete.
    - Job photos are uploaded to Firebase Storage so docs stay under 1 MB.
    ========================================================================== */
-var COLLECTIONS = ['staff','bays','parts','labor','vehicles','estimates','jobs','appointments','cashcounts','commadj','payouts'];
+var COLLECTIONS = ['staffpay','staff','bays','parts','labor','vehicles','estimates','jobs','appointments','cashcounts','commadj','payouts','huddles','huddlenotes'];
+/* Morning Huddle (part31): only the last HUDDLE_KEEP_DAYS days are loaded. */
+var DATED_COLLECTIONS = ['huddles','huddlenotes'];
 /* Purchase orders carry supplier costs: readable only by roles with "Parts /
    Labor / PO" (firestore.rules), so synced only for them — a listener the rules
    deny would fail the whole load. */
@@ -8732,15 +8783,49 @@ var PAYROLL_COLLECTIONS = ['payroll'];
    Daily Close (firestore.rules moneyRole). Same test here, so other roles
    never ask for them. Listed as optional too: if the two ever disagree, the
    person still gets in, just without them. */
-var MONEY_COLLECTIONS = ['cashcounts','commadj','payouts'];
-var OPTIONAL_COLLECTIONS = ['purchaseOrders','expenses','payroll'].concat(MONEY_COLLECTIONS);
+var MONEY_COLLECTIONS = ['cashcounts'];
+/* Commissions (2026-12-17, John): payout sheets, pay adjustments and staff
+   commission rates go only to admins, the Supervisor and roles granted
+   "Productivity & commissions" (firestore.rules payRole) — not the Secretary. */
+var PAY_COLLECTIONS = ['commadj','payouts','staffpay'];
+var OPTIONAL_COLLECTIONS = ['purchaseOrders','expenses','payroll'].concat(MONEY_COLLECTIONS, PAY_COLLECTIONS);
 function moneyCollectionsAllowed(){
   if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;    // local / pre-auth
   if (CURRENT_USER.isAdmin || CURRENT_USER.role==='SV' || CURRENT_USER.role==='Secretary') return true;
   return typeof can==='function' && (can('productivity') || can('dailyclose'));
 }
+function canSeeCommissions(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;    // local / pre-auth
+  if (CURRENT_USER.isAdmin || CURRENT_USER.role==='SV') return true;
+  return typeof can==='function' && can('productivity');
+}
+/* One-time move of commission rates off the staff records (2026-12-17): an
+   admin's app files any rate / payout switch still on a staff record into
+   staffpay and removes it from the staff record. Idempotent. */
+function migrateStaffPay(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER || !CURRENT_USER.isAdmin) return 0;
+  if (syncCollections().indexOf('staffpay')<0 || !Array.isArray(S.staffpay)) return 0;
+  var n = 0;
+  (S.staff||[]).forEach(function(s){
+    if (!s) return;
+    var moved = false;
+    STAFF_PAY_FIELDS.forEach(function(k){
+      if (!Object.prototype.hasOwnProperty.call(s,k)) return;
+      var p = staffPayRec(s.id);
+      if (!(p && Object.prototype.hasOwnProperty.call(p,k))) staffPaySet(s.id, k, s[k]);
+      delete s[k]; moved = true;
+    });
+    if (moved) n++;
+  });
+  if (n) persist();
+  return n;
+}
 function syncCollections(){
-  var base = moneyCollectionsAllowed() ? COLLECTIONS : COLLECTIONS.filter(function(c){ return MONEY_COLLECTIONS.indexOf(c)<0; });
+  var money = moneyCollectionsAllowed(), pay = canSeeCommissions();
+  var base = COLLECTIONS.filter(function(c){
+    if (MONEY_COLLECTIONS.indexOf(c)>=0) return money;
+    if (PAY_COLLECTIONS.indexOf(c)>=0) return pay;
+    return true; });
   var cols = (typeof canFinance==='function' && canFinance()) ? base.concat(FINANCE_COLLECTIONS) : base;
   if (typeof can!=='function' || can('parts_manage')) cols = cols.concat(PO_COLLECTIONS);
   if (typeof canSeePay==='function' && canSeePay()) cols = cols.concat(PAYROLL_COLLECTIONS);
@@ -8836,6 +8921,7 @@ function cloudListenCollections(st){
   return new Promise(function(resolve, reject){
     var sources = [];
     syncCollections().forEach(function(c){
+      if (DATED_COLLECTIONS.indexOf(c)>=0){ sources.push({ key:c, coll:c, q:bcol(c).where('date','>=', (typeof huddleCutoffDay==='function') ? huddleCutoffDay() : '0000') }); return; }
       if (c!=='jobs'){ sources.push({ key:c, coll:c, q:bcol(c) }); return; }
       sources.push({ key:'jobs:open',   coll:'jobs', q:bcol('jobs').where('stage','!=','Released') });
       sources.push({ key:'jobs:recent', coll:'jobs', q:bcol('jobs').where('billedAt','>=',cut) });
@@ -9894,6 +9980,7 @@ var ROLE_LIST = ['SV','SA','SM','Mechanic','Parts Salesman','Secretary'];
 
 /* Capabilities that gate features (baseline board/jobs/vehicles are always on). */
 var CAPS = [
+  { key:'huddle',       label:'Morning Huddle (run it)' },
   { key:'appointments', label:'Appointments' },
   { key:'estimates',    label:'Estimates' },
   { key:'prices',       label:'See prices / running bill' },
@@ -9917,7 +10004,7 @@ var CAPS = [
    and Secretary. Service Adviser bills but does not hand money back, so it is
    deliberately not granted there. */
 var DEFAULT_PERMS = {
-  SV:               { appointments:1, estimates:1, prices:1, part_cost:1, discounts:1, billing:1, billing_edit:1, refunds:1, receivables:1, dailyclose:1, parts_manage:1 },
+  SV:               { huddle:1, appointments:1, estimates:1, prices:1, part_cost:1, discounts:1, billing:1, billing_edit:1, refunds:1, receivables:1, dailyclose:1, parts_manage:1 },
   SA:               { appointments:1, estimates:1, prices:1, billing:1, receivables:1, forms:1 },
   SM:               { estimates:1, prices:1 },
   Mechanic:         {},
@@ -9929,7 +10016,7 @@ var DEFAULT_PERMS = {
    an admin saves the matrix again (which records every cap it was saved with in
    _caps), each role gets the default for them — so adding Forms does not take
    it away from the Service Adviser and Secretary of a customised shop. */
-var LATER_CAPS = ['forms'];
+var LATER_CAPS = ['forms','huddle'];
 function permsMatrix(){
   var m = (S && S.shop && S.shop.permissions) || null;
   if (!m) return DEFAULT_PERMS;
@@ -12480,9 +12567,11 @@ function plForRange(from, to){
     var x=jobPLSplit(j); ps+=x.partsSales; ls+=x.laborSales; pd+=x.partsDisc; ld+=x.laborDisc; });
   rev=round2(rev); parts=round2(parts); comm=round2(comm); sub=round2(sub);
   ps=round2(ps); ls=round2(ls); pd=round2(pd); ld=round2(ld);
+  var commHidden = (typeof canSeeCommissions==='function') && !canSeeCommissions();   // Secretary: commissions are admin/SV only
+  if (commHidden) comm=0;
   var partsProfit=round2(ps-pd-parts), laborProfit=round2(ls-ld-comm-sub);
   var gross=round2(rev-parts-comm-sub), opex=opexForRange(from, to), net=round2(gross-opex.total);
-  return { from:from, to:to, jobs:rel.length, revenue:rev, partsCost:parts, commission:comm, subcontract:sub, gross:gross,
+  return { from:from, to:to, jobs:rel.length, revenue:rev, partsCost:parts, commission:comm, commHidden:commHidden, subcontract:sub, gross:gross,
     partsSales:ps, laborSales:ls, partsDisc:pd, laborDisc:ld, partsProfit:partsProfit, laborProfit:laborProfit,
     opex:opex, net:net, margin: rev ? Math.round(net/rev*100) : 0 };
 }
@@ -12539,7 +12628,7 @@ function plStatementHTML(p){
     line2('Parts sales (ex-VAT)',peso(p.partsSales))+line2('− Parts discounts',peso(p.partsDisc))+line2('− Parts cost (net prices)',peso(p.partsCost))+
     line2('Parts profit','<b>'+peso(p.partsProfit)+'</b>')+
     '<div class="muted small" style="font-weight:700;margin-top:8px">LABOR</div>'+
-    line2('Labor sales (ex-VAT, incl. additional work)',peso(p.laborSales))+line2('− Labor discounts',peso(p.laborDisc))+line2('− Commission (mechanics &amp; staff)',peso(p.commission))+
+    line2('Labor sales (ex-VAT, incl. additional work)',peso(p.laborSales))+line2('− Labor discounts',peso(p.laborDisc))+line2('− Commission (mechanics &amp; staff)', p.commHidden ? '<span class="muted">admin / Supervisor only — not deducted here</span>' : peso(p.commission))+
     (p.subcontract?line2('− Subcontracted labor (net prices)',peso(p.subcontract)):'')+
     line2('Labor profit','<b>'+peso(p.laborProfit)+'</b>')+
     '<div class="bill-sep"></div>'+
@@ -15058,7 +15147,7 @@ function ownerCheck(){
    and tagged messages are left exactly as they were — nudges only fill gaps.
    ========================================================================== */
 
-var NUDGE_DEFAULTS = { estimateHours:4, stuckHours:3, pmsDays:7, thinNotesDays:7, thinNotesChars:40 };
+var NUDGE_DEFAULTS = { estimateHours:4, stuckHours:3, pmsDays:7, thinNotesDays:7, thinNotesChars:40, huddleCutoff:10 };
 
 function nudgesOn(){
   if (typeof BRANCH==='undefined' || !BRANCH) return false;
@@ -15146,6 +15235,9 @@ function computeNudges(now, viewer){
       text:'I-text ang PMS reminder · '+v.plate+' ('+(v.make||'')+' '+(v.model||'')+') · due '+fmtDate(v.nextServiceDate),
       act:"openPmsReminder('"+v.id+"')", age:0 });
   });
+
+  // 6 · Morning huddle notes still open after the mid-morning cut-off (part31)
+  if (typeof huddleNudges==='function') huddleNudges(now).forEach(push);
 
   if (viewer && !viewer.isAdmin && viewer.role!=='SV'){
     out = out.filter(function(n){
@@ -16347,6 +16439,509 @@ function companyReleasedNote(j){
   return '<div class="notes small"><b>Company vehicle</b> — closed '+esc(fmtDateTime(c.at))+(c.byName?' by '+esc(c.byName):'')+
     (canSeeJobPrices()?' · expense '+peso(c.total):'')+
     '<br>Janice stock-out: '+(ji.state==='posted'?'posted'+(ji.docNo?' · '+esc(ji.docNo):''):'waiting for Janice')+'</div>';
+}
+
+
+/* ===== */
+
+/* ============================================================================
+   PART 31 — Morning Huddle (Supervisor screen)
+   ----------------------------------------------------------------------------
+   Spec: John, 2026-12-17 (layout approved on sample data). The Supervisor runs
+   the morning huddle from this screen; every open job gets "after huddle"
+   notes, each with an owner (a person or a role), so staff act on them as soon
+   as the huddle ends.
+
+     Header      branch, date, time
+     Counts      open jobs · stuck · waiting parts · for release
+     Tackle first  stuck jobs: waiting parts too long, estimate not approved,
+                   no mechanic, job stopped — same 3-hour threshold as the
+                   Paalala nudges, counted in SHOP hours (8:00–17:00, Mon–Sat)
+                   so last night does not make every job "stuck" at 8 am
+     Today's line-up  every other open job
+
+   No prices, no customer names and no part numbers anywhere on this screen or
+   its printout.
+
+   Notes both ways: the app SUGGESTS notes from each job's status; the
+   Supervisor confirms, edits, deletes or adds. Each person sees only their own
+   items on the Board and ticks them done. The Paalala nudges chase notes still
+   open after the mid-morning cut-off (S.shop.nudgeCfg.huddleCutoff, hour,
+   default 10). "End huddle" records who was present and the end time and locks
+   the list for the day (ticking still works); the Supervisor can reopen it.
+
+   Data (synced like any shop collection, last HUDDLE_KEEP_DAYS days only):
+     huddles/{YYYY-MM-DD}  { id, date, startedAt, startedBy, startedByName,
+                             present:[staffId], dismissed:['jobId|key'],
+                             endedAt, endedBy, endedByName, locked }
+     huddlenotes/{id}      { id, date, jobId, key, text, ownerRole, ownerStaffId,
+                             by:'HH:MM', done, doneAt, doneBy, doneByName,
+                             deleted, createdAt, createdBy, createdByName }
+   One doc per note, so people ticking their own items never overwrite each
+   other. Deleting is a soft delete (deleted:true): nobody needs delete rights.
+   ========================================================================== */
+
+var HUDDLE_OPEN_HOUR = 8, HUDDLE_CLOSE_HOUR = 17;   // shop hours for the "stuck" clock
+var HUDDLE_KEEP_DAYS = 30;                          // how far back the app loads huddles
+var HUDDLE_ROLES = ['SV','SA','Mechanic','SM','Parts Salesman','Secretary'];
+
+function huddleCutoffDay(){ return todayISO(new Date(Date.now() - HUDDLE_KEEP_DAYS*86400000)); }
+function canRunHuddle(){ return (typeof can!=='function') || can('huddle'); }
+function _hudMe(){
+  var u = (typeof CURRENT_USER!=='undefined' && CURRENT_USER) || null;
+  return { uid:(u&&u.uid)||'', name:(u&&(u.name||u.username||u.email))||'' };
+}
+function _hudArr(c){ if (!Array.isArray(S[c])) S[c] = []; return S[c]; }
+
+/* Hours the shop was open between two moments (Mon–Sat, 8:00–17:00 local). */
+function shopHoursBetween(fromISO, now){
+  var a = new Date(fromISO).getTime(), b = (now||new Date()).getTime();
+  if (isNaN(a) || b<=a) return 0;
+  var total = 0, d = new Date(a); d.setHours(0,0,0,0);
+  for (var guard=0; d.getTime()<b && guard<800; guard++){
+    if (d.getDay()!==0){
+      var o = new Date(d), c = new Date(d);
+      o.setHours(HUDDLE_OPEN_HOUR,0,0,0); c.setHours(HUDDLE_CLOSE_HOUR,0,0,0);
+      var s = Math.max(a, o.getTime()), e = Math.min(b, c.getTime());
+      if (e>s) total += e-s;
+    }
+    d.setDate(d.getDate()+1);
+  }
+  return total/3600000;
+}
+
+/* ---- Which jobs, and what state each is in ------------------------------- */
+function huddleOpenJobs(){
+  return (S.jobs||[]).filter(function(j){ return j && jobLive(j) && j.stage!=='Released'; });
+}
+function _hudJobStart(j){ var l=(j.statusLog||[])[0]; return (l&&l.time) || j.dateIn || null; }
+function _hudIsPms(j){
+  if (j.pmsRef) return true;
+  var re = /\bPMS\b|inspection/i;
+  return (j.lines||[]).some(function(l){ return l && l.type==='labor' && re.test(l.desc||''); }) ||
+         re.test(j.notes||'');
+}
+function huddleJobInfo(j, now){
+  now = now || new Date();
+  var cfg = nudgeCfg(), st = j.status||'A1', since = statusSince(j);
+  var shopH = since ? shopHoursBetween(since, now) : 0, realH = since ? _hoursSince(since, now) : 0;
+  var mech = (j.mechanicIds||[]).filter(Boolean);
+  var inJO = j.stage==='Job Order';
+  var forRelease = !inJO || st==='C3';
+  var waitingParts = inJO && (st==='B1' || st==='B3');
+  var noMech = inJO && !forRelease && st!=='A2' && (st==='A3' || !mech.length);
+  var reasons = [];
+  if (inJO && !forRelease){
+    if (waitingParts && shopH>=cfg.stuckHours) reasons.push('Waiting for parts too long');
+    if (st==='A2' && shopH>=cfg.stuckHours) reasons.push('Estimate not approved');
+    if (noMech){
+      var startH = st==='A3' ? shopH : shopHoursBetween(_hudJobStart(j)||since, now);
+      if (startH>=cfg.stuckHours) reasons.push('No mechanic assigned');
+    }
+    if (st==='B4' && shopH>=cfg.stuckHours) reasons.push('Job stopped');
+  }
+  return { status:st, since:since, shopH:shopH, realH:realH, stuck:reasons.length>0, reasons:reasons,
+           waitingParts:waitingParts, forRelease:forRelease, noMech:noMech, pms:_hudIsPms(j), mech:mech };
+}
+/* Parts on the job: description and qty only (never part numbers or prices).
+   Once the job reaches "parts complete" (B2) or later, every part counts as in;
+   before that a part is in once someone marks it (line.inAt). */
+function huddleParts(j){
+  var allIn = !(j.stage==='Job Order' && ['A1','A2','A3','B1','B3','B4'].indexOf(j.status||'A1')>=0);
+  return (j.lines||[]).filter(function(l){ return l && l.type==='part' && String(l.desc||'').trim(); })
+    .map(function(l){ return { id:l.id, desc:String(l.desc).trim(), qty:Number(l.qty)||1, isIn: allIn || !!l.inAt, auto:allIn }; });
+}
+function huddleSetPartIn(jobId, lineId, on){
+  if (!canRunHuddle() && !(typeof CURRENT_USER!=='undefined' && CURRENT_USER && CURRENT_USER.role==='Parts Salesman')){ toast('Supervisor only','err'); return; }
+  var j = jobById(jobId); if (!j) return;
+  var l = (j.lines||[]).find(function(x){ return x && x.id===lineId; }); if (!l) return;
+  if (on){ var me=_hudMe(); l.inAt=new Date().toISOString(); l.inBy=me.uid; l.inByName=me.name; }
+  else { delete l.inAt; delete l.inBy; delete l.inByName; }
+  persist(); render();
+}
+/* Put back to "not yet" the parts someone marked in by hand (a wrong tap). */
+function huddlePartsUndo(jobId){
+  var j = jobById(jobId); if (!j) return;
+  var marked = (j.lines||[]).filter(function(l){ return l && l.type==='part' && l.inAt; });
+  if (!marked.length) return;
+  openModal('Parts marked in — '+j.no, marked.map(function(l){
+      return '<div class="hud-note"><span class="hud-nt">'+esc(l.desc)+'</span> <span class="hud-own">'+esc(l.inByName||'')+' '+esc(_hudTime(l.inAt))+'</span> '+
+        '<button class="btn xs" onclick="huddleSetPartIn(\''+j.id+'\',\''+l.id+'\',false);huddlePartsUndo(\''+j.id+'\')">Not yet</button></div>';
+    }).join(''), { footer:'<button class="btn" onclick="closeModal()">Done</button>' });
+}
+function huddleDesc(j){
+  var items = (typeof descItems==='function') ? descItems(j) : [];
+  var t = items.length ? items.map(function(i){ return i.text; }).join('; ') : String(j.notes||'').replace(/\s+/g,' ').trim();
+  if (!t) t = (j.lines||[]).filter(function(l){ return l && l.type==='labor'; }).map(function(l){ return l.desc; }).join('; ');
+  return t;
+}
+function huddleVehicle(j){
+  var v = [j.year, j.make, j.model].filter(Boolean).join(' ');
+  return v || (j.charge ? 'Charge account unit' : 'Vehicle');
+}
+function huddleAppt(j){
+  var a = (S.appointments||[]).find(function(x){ return x && x.jobId===j.id; });
+  return a && a.time ? (a.date===todayISO() ? '' : fmtDate(a.date)+' ')+a.time : '';
+}
+function _hudTime(v){
+  if (!v) return '';
+  var s = String(v);
+  if (/^\d{2}:\d{2}/.test(s)) return s.slice(0,5);
+  if (s.length<=10) return fmtDate(s);
+  var d = new Date(s); if (isNaN(d)) return s;
+  return (todayISO(d)===todayISO() ? '' : fmtDate(todayISO(d))+' ')+d.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit'});
+}
+function huddleBay(j){ var n = bayName(j.bayId); return /^bay\b/i.test(n) ? n : 'Bay '+n; }
+function staffNameOf(id){ var s = staffById(id); return s ? s.name : ''; }
+
+/* ---- Notes ---------------------------------------------------------------- */
+function huddleRec(date){ return (S.huddles||[]).find(function(h){ return h && h.id===date; }) || null; }
+function huddleEnsure(date){
+  var h = huddleRec(date); if (h) return h;
+  var me = _hudMe();
+  h = { id:date, date:date, startedAt:new Date().toISOString(), startedBy:me.uid, startedByName:me.name,
+        present:[], dismissed:[], endedAt:null, endedBy:'', endedByName:'', locked:false };
+  _hudArr('huddles').push(h);
+  return h;
+}
+function huddleLocked(date){ var h = huddleRec(date||todayISO()); return !!(h && h.locked); }
+function huddleNotes(date, jobId){
+  return (S.huddlenotes||[]).filter(function(n){ return n && n.date===date && !n.deleted && (!jobId || n.jobId===jobId); })
+    .sort(function(a,b){ return String(a.createdAt||'') < String(b.createdAt||'') ? -1 : 1; });
+}
+function huddleOwnerLabel(n){
+  if (n.ownerStaffId){ var nm = staffNameOf(n.ownerStaffId); return nm || 'Staff'; }
+  return n.ownerRole || 'Anyone';
+}
+function huddleIsMine(n){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return false;
+  if (n.ownerStaffId) return ((typeof myStaffIds==='function') ? myStaffIds() : []).indexOf(n.ownerStaffId)>=0;
+  return !!n.ownerRole && n.ownerRole===CURRENT_USER.role;
+}
+/* What the app proposes for a job, from its status (John's list, 2026-12-17). */
+function huddleSuggest(j, info){
+  info = info || huddleJobInfo(j);
+  var out = [], lead = info.mech.filter(function(id){ return !!staffById(id); })[0] || '';   // a mechanic no longer on staff → the role
+  function add(key, text, role, staffId){ out.push({ key:key, text:text, ownerRole:staffId?'':role, ownerStaffId:staffId||'' }); }
+  if (info.waitingParts){
+    add('parts-eta', 'Get the parts ETA from Janice', 'Parts Salesman');
+    add('parts-cust', 'Update the customer on the parts', 'SA');
+  }
+  if (j.stage==='Job Order' && info.status==='A2'){
+    add('est-follow', 'Follow up the customer for estimate approval', 'SA');
+    add('est-assign', 'Assign a mechanic once approved', 'SV');
+  } else if (info.noMech){
+    add('assign', 'Assign a mechanic', 'SV');
+  }
+  if (info.pms && !info.forRelease) add('pms-photos', 'Full inspection photos; flag findings to the SA', 'Mechanic', lead);
+  if (info.forRelease){
+    if (typeof afterServiceDone==='function' && !afterServiceDone(j)) add('asn', 'Write the after-service notes', 'Mechanic', lead);
+    add('pickup', 'Send the pickup message', 'Secretary');
+  }
+  return out;
+}
+/* Suggestions not yet confirmed or dismissed today. */
+function huddlePending(j, date, info){
+  date = date || todayISO();
+  var h = huddleRec(date), dis = (h && h.dismissed) || [];
+  var have = {}; (S.huddlenotes||[]).forEach(function(n){ if (n && n.date===date && n.jobId===j.id && n.key) have[n.key] = 1; });
+  return huddleSuggest(j, info).filter(function(s){ return !have[s.key] && dis.indexOf(j.id+'|'+s.key)<0; });
+}
+function _hudNewNote(date, jobId, o){
+  var me = _hudMe();
+  var n = { id:uid('hn'), date:date, jobId:jobId, key:o.key||'', text:String(o.text||'').trim(),
+            ownerRole:o.ownerStaffId ? '' : (o.ownerRole||''), ownerStaffId:o.ownerStaffId||'', by:o.by||'',
+            done:false, doneAt:null, doneBy:'', doneByName:'', deleted:false,
+            createdAt:new Date().toISOString(), createdBy:me.uid, createdByName:me.name };
+  _hudArr('huddlenotes').push(n);
+  return n;
+}
+function _hudGuard(){
+  if (!canRunHuddle()){ toast('Supervisor only','err'); return false; }
+  if (huddleLocked()){ toast('The huddle is ended for today. Reopen it to change notes.','err'); return false; }
+  return true;
+}
+function huddleAccept(jobId, key){
+  if (!_hudGuard()) return;
+  var j = jobById(jobId); if (!j) return;
+  var s = huddlePending(j).find(function(x){ return x.key===key; }); if (!s) return;
+  huddleEnsure(todayISO()); _hudNewNote(todayISO(), jobId, s); persist(); render();
+}
+function huddleAcceptAll(){
+  if (!_hudGuard()) return;
+  var d = todayISO(), n = 0; huddleEnsure(d);
+  huddleOpenJobs().forEach(function(j){ huddlePending(j, d).forEach(function(s){ _hudNewNote(d, j.id, s); n++; }); });
+  persist(); toast(n+' note'+(n===1?'':'s')+' confirmed'); render();
+}
+function huddleDismiss(jobId, key){
+  if (!_hudGuard()) return;
+  var h = huddleEnsure(todayISO()); h.dismissed = (h.dismissed||[]).concat([jobId+'|'+key]);
+  persist(); render();
+}
+function huddleDelete(noteId){
+  if (!_hudGuard()) return;
+  var n = (S.huddlenotes||[]).find(function(x){ return x.id===noteId; }); if (!n) return;
+  n.deleted = true; n.deletedAt = new Date().toISOString(); n.deletedBy = _hudMe().uid;
+  persist(); render();
+}
+function huddleTick(noteId){
+  var n = (S.huddlenotes||[]).find(function(x){ return x.id===noteId; }); if (!n || n.deleted) return;
+  if (!huddleIsMine(n) && !canRunHuddle()){ toast('This item belongs to '+huddleOwnerLabel(n),'err'); return; }
+  var me = _hudMe();
+  if (n.done){ n.done=false; n.doneAt=null; n.doneBy=''; n.doneByName=''; }
+  else { n.done=true; n.doneAt=new Date().toISOString(); n.doneBy=me.uid; n.doneByName=me.name; }
+  persist(); render();
+}
+
+/* Add / edit one note: text, owner (a role or a person), by when. */
+var _hudEdit = null;
+function huddleOwnerOptions(sel){
+  var roles = HUDDLE_ROLES.map(function(r){ return '<option value="r:'+attr(r)+'"'+(sel==='r:'+r?' selected':'')+'>'+esc(r)+' (anyone)</option>'; }).join('');
+  var people = (S.staff||[]).filter(function(s){ return s && s.active!==false; })
+    .sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); })
+    .map(function(s){ return '<option value="s:'+attr(s.id)+'"'+(sel==='s:'+s.id?' selected':'')+'>'+esc(s.name)+(s.role?' · '+esc(s.role):'')+'</option>'; }).join('');
+  return '<optgroup label="Role">'+roles+'</optgroup><optgroup label="Person">'+people+'</optgroup>';
+}
+function huddleEditNote(jobId, noteId){
+  if (!_hudGuard()) return;
+  var n = noteId ? (S.huddlenotes||[]).find(function(x){ return x.id===noteId; }) : null;
+  var j = jobById(jobId || (n && n.jobId)); if (!j) return;
+  _hudEdit = { jobId:j.id, noteId:n ? n.id : null };
+  var sel = n ? (n.ownerStaffId ? 's:'+n.ownerStaffId : 'r:'+(n.ownerRole||'SV')) : 'r:SV';
+  openModal((n?'Edit note':'Add note')+' — '+j.no+' · '+(j.plate||''),
+    field('After huddle', '<input id="hudText" value="'+attr(n ? n.text : '')+'" placeholder="What needs doing">')+
+    '<div class="grid2">'+
+      field('Owner', '<select id="hudOwner">'+huddleOwnerOptions(sel)+'</select>')+
+      field('By (time)', '<input id="hudBy" type="time" value="'+attr(n ? n.by : '')+'">')+
+    '</div>',
+    { onOk:'huddleSaveNote', okText:'Save', width:'520px',
+      after:function(){ var e=document.getElementById('hudText'); if(e&&e.focus) e.focus(); } });
+}
+function huddleSaveNote(){
+  var ctx = _hudEdit; if (!ctx || !_hudGuard()) return;
+  var text = String(val('hudText')||'').trim();
+  if (!text){ toast('Type the note','err'); return; }
+  var ow = String(val('hudOwner')||'r:SV'), by = String(val('hudBy')||'');
+  var o = { text:text, by:by, ownerRole:ow.indexOf('r:')===0 ? ow.slice(2) : '', ownerStaffId:ow.indexOf('s:')===0 ? ow.slice(2) : '' };
+  var d = todayISO(); huddleEnsure(d);
+  var n = ctx.noteId ? (S.huddlenotes||[]).find(function(x){ return x.id===ctx.noteId; }) : null;
+  if (n){ n.text=o.text; n.by=o.by; n.ownerRole=o.ownerStaffId?'':o.ownerRole; n.ownerStaffId=o.ownerStaffId; n.editedAt=new Date().toISOString(); n.editedBy=_hudMe().uid; }
+  else _hudNewNote(d, ctx.jobId, o);
+  _hudEdit = null; persist(); closeModal(); render();
+}
+
+/* End the huddle: who was present, the end time; locks the list for the day. */
+function huddleEnd(){
+  if (!canRunHuddle()){ toast('Supervisor only','err'); return; }
+  var h = huddleRec(todayISO()) || { present:[] };
+  var people = (S.staff||[]).filter(function(s){ return s && s.active!==false; })
+    .sort(function(a,b){ return String(a.role+a.name).localeCompare(String(b.role+b.name)); });
+  openModal('End the huddle',
+    '<p class="muted small">Tick who was present. Ending records the time and locks the notes for today; '+
+    'people can still tick their items done. You can reopen it.</p>'+
+    '<div class="hud-present">'+people.map(function(s){
+      return '<label class="chk"><input type="checkbox" class="hudPres" value="'+attr(s.id)+'"'+((h.present||[]).indexOf(s.id)>=0?' checked':'')+'> '+
+        esc(s.name)+' <span class="muted small">'+esc(s.role||'')+'</span></label>';
+    }).join('')+'</div>',
+    { onOk:'huddleEndSave', okText:'End huddle', width:'520px' });
+}
+function huddleEndSave(){
+  if (!canRunHuddle()) return;
+  var pres = Array.prototype.map.call(document.querySelectorAll('.hudPres'), function(e){ return e.checked ? e.value : null; }).filter(Boolean);
+  huddleEndApply(todayISO(), pres);
+  closeModal(); toast('Huddle ended'); render();
+}
+function huddleEndApply(date, present){
+  var h = huddleEnsure(date), me = _hudMe();
+  h.present = present||[]; h.endedAt = new Date().toISOString(); h.endedBy = me.uid; h.endedByName = me.name; h.locked = true;
+  persist();
+  return h;
+}
+function huddleReopen(){
+  if (!canRunHuddle()){ toast('Supervisor only','err'); return; }
+  var h = huddleRec(todayISO()); if (!h) return;
+  h.locked = false; h.reopenedAt = new Date().toISOString(); h.reopenedBy = _hudMe().uid;
+  persist(); render();
+}
+
+/* ---- The screen ----------------------------------------------------------- */
+function huddleModel(now){
+  now = now || new Date();
+  var rows = huddleOpenJobs().map(function(j){ return { j:j, info:huddleJobInfo(j, now) }; });
+  var byOld = function(a,b){ return (b.info.realH - a.info.realH) || String(a.j.no).localeCompare(String(b.j.no)); };
+  var tackle = rows.filter(function(r){ return r.info.stuck; }).sort(byOld);
+  var lineup = rows.filter(function(r){ return !r.info.stuck; }).sort(function(a,b){
+    var ga = a.info.forRelease ? 2 : 1, gb = b.info.forRelease ? 2 : 1;          // work first, then for release
+    return (ga-gb) || String(a.j.no).localeCompare(String(b.j.no));
+  });
+  return { rows:rows, tackle:tackle, lineup:lineup, counts:{
+    open:rows.length, stuck:tackle.length,
+    parts:rows.filter(function(r){ return r.info.waitingParts; }).length,
+    release:rows.filter(function(r){ return r.info.forRelease; }).length } };
+}
+function _hudStatusHTML(info){
+  var t = esc(info.status)+' · '+esc(STATUS[info.status]||'');
+  if (info.forRelease && info.status!=='C3') t = 'For release';
+  return '<span class="hud-pill g'+statusGroup(info.status)+(info.stuck?' stuck':'')+'" title="'+attr(STATUS[info.status]||'')+'">'+t+
+    (info.stuck ? ' · '+_fmtAge(info.realH) : '')+'</span>';
+}
+function huddleCardHTML(r, d, locked, runner){
+  var j = r.j, info = r.info;
+  var meta = [j.no, huddleBay(j), 'In '+fmtDate(j.dateIn)];
+  var ap = huddleAppt(j); if (ap) meta.push('Appt '+ap);
+  var parts = huddleParts(j);
+  var inN = parts.filter(function(p){ return p.isIn; }).length;
+  var partsHTML = !parts.length ? '<span class="muted small">No parts listed</span>' :
+    (inN ? '<span class="hud-part in">✓ '+(inN===parts.length ? 'All '+inN+' in' : inN+' in')+'</span>' : '')+
+    parts.filter(function(p){ return !p.isIn; }).map(function(p){
+    var lbl = esc(p.desc)+(p.qty>1?' ×'+p.qty:'');
+    var tog = (!p.auto && runner) ? ' onclick="huddleSetPartIn(\''+j.id+'\',\''+p.id+'\','+(p.isIn?'false':'true')+')" role="button" title="Tap to mark '+(p.isIn?'not yet':'in')+'"' : '';
+    return '<span class="hud-part out'+(tog?' tap':'')+'"'+tog+'>✗ '+lbl+' <i>not yet</i></span>';
+  }).join('')+
+    (runner && inN && parts.some(function(p){ return p.isIn && !p.auto; }) ?
+      ' <a href="#" class="small" onclick="huddlePartsUndo(\''+j.id+'\');return false">undo “in”</a>' : '');
+  var mech = info.mech.map(staffNameOf).filter(Boolean).join(', ');
+  var notes = huddleNotes(d, j.id).map(function(n){
+    var mine = huddleIsMine(n), canTick = mine || runner;
+    return '<div class="hud-note'+(n.done?' done':'')+'">'+
+      '<input type="checkbox"'+(n.done?' checked':'')+(canTick?'':' disabled')+' onclick="huddleTick(\''+n.id+'\')"> '+
+      '<span class="hud-nt">'+esc(n.text)+'</span> <span class="hud-own">'+esc(huddleOwnerLabel(n))+(n.by?' · by '+esc(n.by):'')+'</span>'+
+      (n.done && n.doneByName ? ' <span class="muted small">✓ '+esc(n.doneByName)+'</span>' : '')+
+      (runner && !locked ? ' <button class="btn xs ghost" onclick="huddleEditNote(\''+j.id+'\',\''+n.id+'\')">Edit</button>'+
+                           '<button class="btn xs ghost" onclick="huddleDelete(\''+n.id+'\')" title="Delete">✕</button>' : '')+
+    '</div>';
+  }).join('');
+  var sugg = (runner && !locked) ? huddlePending(j, d, info).map(function(s){
+    return '<div class="hud-note sugg"><span class="hud-tag">Suggested</span> <span class="hud-nt">'+esc(s.text)+'</span> '+
+      '<span class="hud-own">'+esc(s.ownerStaffId ? staffNameOf(s.ownerStaffId) : s.ownerRole)+'</span> '+
+      '<button class="btn xs primary" onclick="huddleAccept(\''+j.id+'\',\''+s.key+'\')">✓ Add</button>'+
+      '<button class="btn xs ghost" onclick="huddleDismiss(\''+j.id+'\',\''+s.key+'\')" title="Not needed">✕</button></div>';
+  }).join('') : '';
+  return '<div class="card hud-card'+(info.stuck?' stuck':'')+'">'+
+    '<div class="hud-top"><div><b>'+esc(huddleVehicle(j))+'</b> <span class="hud-plate">'+esc(j.plate||'')+'</span></div>'+_hudStatusHTML(info)+'</div>'+
+    '<div class="muted small">'+meta.map(esc).join(' · ')+' · <a href="#" onclick="go(\'job\',\''+j.id+'\');return false">Open</a></div>'+
+    (info.reasons.length ? '<div class="hud-why">'+info.reasons.map(esc).join(' · ')+'</div>' : '')+
+    '<div class="hud-row"><span class="hud-l">Job</span>'+esc(huddleDesc(j)||'—')+'</div>'+
+    '<div class="hud-row"><span class="hud-l">Parts</span><span class="hud-parts">'+partsHTML+'</span></div>'+
+    '<div class="hud-row"><span class="hud-l">Mechanic</span>'+(mech ? esc(mech) : '<b class="red">none assigned</b>')+
+      (j.etd ? ' · finish ~'+esc(_hudTime(j.etd)) : '')+'</div>'+
+    '<div class="hud-notes"><div class="hud-l">After huddle</div>'+(notes||'')+sugg+
+      (!notes && !sugg ? '<div class="muted small">No notes.</div>' : '')+
+      (runner && !locked ? '<button class="btn xs" onclick="huddleEditNote(\''+j.id+'\')">＋ Note</button>' : '')+
+    '</div></div>';
+}
+VIEWS.huddle = function(){
+  if (!canRunHuddle()) return '<div class="page">'+emptyState('The Morning Huddle screen is for the Supervisor.')+'</div>';
+  var now = new Date(), d = todayISO(now), m = huddleModel(now), h = huddleRec(d), locked = !!(h && h.locked), runner = true;
+  var pendingN = locked ? 0 : m.rows.reduce(function(s,r){ return s + huddlePending(r.j, d, r.info).length; }, 0);
+  var time = now.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit'});
+  var cards = function(list, msg){ return list.length ? list.map(function(r){ return huddleCardHTML(r, d, locked, runner); }).join('') : emptyState(msg); };
+  return '<div class="page hud">'+
+    '<div class="page-head"><div><h1>Morning Huddle</h1>'+
+      '<div class="muted">'+esc(branchLabel())+' · '+esc(fmtDate(d))+' · '+esc(time)+
+        (locked ? ' · <b>Ended '+esc(_hudTime(h.endedAt))+'</b>' : '')+'</div></div>'+
+      '<div class="row gap">'+
+        (pendingN ? '<button class="btn" onclick="huddleAcceptAll()">✓ Confirm all suggested ('+pendingN+')</button>' : '')+
+        '<button class="btn" onclick="printHuddle()">🖨 Print</button>'+
+        (locked ? '<button class="btn ghost" onclick="huddleReopen()">Reopen</button>'
+                : '<button class="btn primary" onclick="huddleEnd()">End huddle</button>')+
+      '</div></div>'+
+    '<div class="kpis">'+kpi('Open jobs', m.counts.open)+kpi('Stuck', m.counts.stuck, m.counts.stuck?'<span class="amber">tackle first</span>':'none')+
+      kpi('Waiting parts', m.counts.parts)+kpi('For release', m.counts.release)+'</div>'+
+    '<h2 class="sec">Tackle first</h2>'+cards(m.tackle, 'Nothing stuck. 👍')+
+    '<h2 class="sec">Today’s line-up</h2>'+cards(m.lineup, 'No other open jobs.')+
+  '</div>';
+};
+
+/* ---- Board: each person's own items, to tick done ------------------------- */
+function huddleMineStrip(){
+  var d = todayISO();
+  var mine = huddleNotes(d).filter(huddleIsMine);
+  if (!mine.length) return '';
+  var open = mine.filter(function(n){ return !n.done; }).length;
+  mine.sort(function(a,b){ return (a.done-b.done) || String(a.by||'99').localeCompare(String(b.by||'99')); });
+  return '<div class="card hud-mine"><div class="card-head"><h2>📋 Your huddle items</h2>'+
+    '<span class="muted small">'+(open ? open+' to do' : 'all done ✓')+'</span></div>'+
+    mine.map(function(n){
+      var j = jobById(n.jobId);
+      return '<div class="hud-note'+(n.done?' done':'')+'"><input type="checkbox"'+(n.done?' checked':'')+' onclick="huddleTick(\''+n.id+'\')"> '+
+        '<span class="hud-nt">'+esc(n.text)+'</span> <span class="hud-own">'+
+        (j ? '<a href="#" onclick="go(\'job\',\''+j.id+'\');return false">'+esc(j.no+' · '+(j.plate||''))+'</a>' : '')+
+        (n.by ? ' · by '+esc(n.by) : '')+'</span></div>';
+    }).join('')+'</div>';
+}
+
+/* ---- Paalala: notes still open after the mid-morning cut-off ----------------- */
+function huddleNudges(now){
+  now = now || new Date();
+  var cut = Number((S && S.shop && S.shop.nudgeCfg && S.shop.nudgeCfg.huddleCutoff)) || NUDGE_DEFAULTS.huddleCutoff || 10;
+  if (now.getHours() + now.getMinutes()/60 < cut) return [];
+  var d = todayISO(now);
+  return huddleNotes(d).filter(function(n){ return !n.done; }).map(function(n){
+    var j = jobById(n.jobId);
+    return { id:'hud:'+n.id, kind:'due', roles:n.ownerStaffId ? [] : [n.ownerRole].filter(Boolean), staff:n.ownerStaffId ? [n.ownerStaffId] : [],
+      text:'Huddle · '+(j ? j.no+' · '+(j.plate||'')+' — ' : '')+n.text+(n.by ? ' (by '+n.by+')' : '')+' · '+huddleOwnerLabel(n),
+      act: j ? "go('job','"+j.id+"')" : "go('board')", age:0 };
+  });
+}
+
+/* ---- Printout: one A4 page, black and white --------------------------------- */
+function _hudCut(s, n){ s = String(s||''); return s.length>n ? s.slice(0,n-1)+'…' : s; }
+function docHuddle(now){
+  now = now || new Date();
+  var d = todayISO(now), m = huddleModel(now), h = huddleRec(d);
+  function block(r){
+    var j = r.j, info = r.info;
+    var pl = huddleParts(j), pin = pl.filter(function(p){ return p.isIn; }).length;
+    var miss = pl.filter(function(p){ return !p.isIn; }).map(function(p){ return esc(p.desc)+(p.qty>1?' ×'+p.qty:''); });
+    var missTxt = miss.join(', '); if (missTxt.length>110){ var k=0, acc=''; while (k<miss.length && (acc+miss[k]).length<100){ acc += (k?', ':'')+miss[k]; k++; } missTxt = acc+' +'+(miss.length-k)+' more'; }
+    var parts = !pl.length ? '' : (miss.length ? (pin ? pin+' in; ' : '')+'NOT YET: '+missTxt : 'all '+pin+' in');
+    var mech = info.mech.map(staffNameOf).filter(Boolean).join(', ');
+    var items = huddleNotes(d, j.id).map(function(n){ return { text:n.text, own:huddleOwnerLabel(n), by:n.by, done:n.done }; })
+      .concat(h && h.locked ? [] : huddlePending(j, d, info).map(function(s){ return { text:s.text, own:s.ownerStaffId ? staffNameOf(s.ownerStaffId) : s.ownerRole, by:'', done:false }; }));
+    var status = info.forRelease ? 'For release' : info.status;
+    return '<div class="b">'+
+      '<div class="t"><b>'+esc(j.no)+'</b> · <b>'+esc(j.plate||'')+'</b> · '+esc(huddleVehicle(j))+' · '+esc(huddleBay(j))+
+        ' · <span class="st">'+esc(status)+(info.stuck ? ' '+_fmtAge(info.realH)+' — '+esc(info.reasons.join(', ')) : '')+'</span></div>'+
+      '<div>'+esc(_hudCut(huddleDesc(j)||'—', 60))+' · <i>Mech:</i> '+(mech ? esc(mech) : 'NONE')+(j.etd ? ' ~'+esc(_hudTime(j.etd)) : '')+
+        (parts && !miss.length ? ' · <i>Parts:</i> '+parts : '')+'</div>'+
+      (parts && miss.length ? '<div><i>Parts:</i> '+parts+'</div>' : '')+'<div class="ns">'+
+      items.map(function(it){ return '<span class="n"><span class="bx">'+(it.done?'✓':'')+'</span>'+esc(it.text)+' — <b>'+esc(it.own)+'</b> by '+(it.by ? esc(it.by) : '_____')+'</span>'; }).join('')+
+      '</div><div class="ln"></div></div>';
+  }
+  var present = h && (h.present||[]).length ? h.present.map(staffNameOf).filter(Boolean).join(', ') : '';
+  var css = '<style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{font:7.4pt/1.22 Arial,Helvetica,sans-serif;color:#000;margin:0}#pg{width:190mm}'+
+    'h1{font-size:13pt;margin:0}.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #000;padding-bottom:3px;margin-bottom:4px}'+
+    '.c{display:flex;gap:14px;margin:3px 0 6px;font-size:9pt}.c b{font-size:11pt}h2{font-size:10pt;margin:6px 0 3px;border-bottom:1px solid #000}'+
+    '.cols{column-count:2;column-gap:6mm}.b{break-inside:avoid;padding:2px 0 2px;border-bottom:.5px solid #999}.t{font-size:7.8pt}.st{font-style:italic}'+
+    '.ns{display:flex;flex-wrap:wrap;column-gap:10px}.n{white-space:nowrap}.bx{display:inline-block;width:9px;height:9px;border:1px solid #000;margin-right:4px;font-size:7pt;line-height:8px;text-align:center;vertical-align:-1px}'+
+    '.ln{border-bottom:.5px dotted #000;height:9px}.ft{margin-top:8px;border-top:1.5px solid #000;padding-top:4px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px;font-size:9pt}'+
+    '.sig{border-bottom:1px solid #000;height:18px}</style>';
+  var body = '<div class="hd"><div><h1>Morning Huddle</h1>'+esc(branchLabel())+'</div><div>'+esc(fmtDate(d))+' · printed '+
+      esc(now.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit'}))+'</div></div>'+
+    '<div class="c"><span>Open jobs <b>'+m.counts.open+'</b></span><span>Stuck <b>'+m.counts.stuck+'</b></span>'+
+      '<span>Waiting parts <b>'+m.counts.parts+'</b></span><span>For release <b>'+m.counts.release+'</b></span></div>'+
+    '<h2>Tackle first</h2>'+(m.tackle.length ? '<div class="cols">'+m.tackle.map(block).join('')+'</div>' : '<div>Nothing stuck.</div>')+
+    '<h2>Today’s line-up</h2>'+(m.lineup.length ? '<div class="cols">'+m.lineup.map(block).join('')+'</div>' : '<div>No other open jobs.</div>')+
+    '<div class="ft"><div>Present: '+(present ? esc(present) : '<div class="sig"></div>')+'</div>'+
+      '<div>Huddle ended: '+(h && h.endedAt ? esc(_hudTime(h.endedAt)) : '<div class="sig"></div>')+'</div>'+
+      '<div>SV signature:<div class="sig"></div></div></div>';
+  /* Shrink to one page on a busy day (down to 80%); beyond that it runs to a second page. */
+  var fit = '<script>(function(){var w=document.getElementById("pg"),max=1040,h=w.scrollHeight;if(h>max){var z=Math.max(0.8,max/h);w.style.zoom=z.toFixed(3);w.setAttribute("data-zoom",z.toFixed(3));}})();<\/script>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Morning Huddle '+esc(d)+'</title>'+css+'</head><body><div id="pg">'+body+'</div>'+fit+'</body></html>';
+}
+function printHuddle(){ if (!canRunHuddle()){ toast('Supervisor only','err'); return; } printDoc(docHuddle()); }
+
+/* ---- Node test exports ---------------------------------------------------- */
+if (typeof module!=='undefined' && module.exports){
+  Object.assign(module.exports, {
+    shopHoursBetween:shopHoursBetween, huddleJobInfo:huddleJobInfo, huddleParts:huddleParts, huddleSuggest:huddleSuggest,
+    huddlePending:huddlePending, huddleModel:huddleModel, huddleNotes:huddleNotes, huddleIsMine:huddleIsMine,
+    huddleAccept:huddleAccept, huddleAcceptAll:huddleAcceptAll, huddleDismiss:huddleDismiss, huddleDelete:huddleDelete,
+    huddleTick:huddleTick, huddleEndApply:huddleEndApply, huddleReopen:huddleReopen, huddleLocked:huddleLocked,
+    huddleMineStrip:huddleMineStrip, huddleNudges:huddleNudges, docHuddle:docHuddle, huddleSetPartIn:huddleSetPartIn,
+    huddleCardHTML:huddleCardHTML, canRunHuddle:canRunHuddle, huddleRec:huddleRec
+  });
 }
 
 </script>
