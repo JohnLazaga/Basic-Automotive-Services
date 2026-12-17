@@ -790,7 +790,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-14 · 17716ff';
+var APP_VERSION = 'v1.3.0 · 2026-12-17 · 8177292';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -8418,7 +8418,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, mergeJobForms:mergeJobForms, mergePayments:mergePayments, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, canResetPwOf:canResetPwOf, fnResetError:_fnResetError, setIsOwner:function(v){ IS_OWNER=!!v; }, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, moneyCollectionsAllowed:moneyCollectionsAllowed, mergeJobForms:mergeJobForms, mergePayments:mergePayments, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -8727,9 +8727,21 @@ var PO_COLLECTIONS = ['purchaseOrders'];
 var FINANCE_COLLECTIONS = ['expenses'];
 /* Base pay (part17) — admins only, in the database rule and here. */
 var PAYROLL_COLLECTIONS = ['payroll'];
-var OPTIONAL_COLLECTIONS = ['purchaseOrders','expenses','payroll'];
+/* Payout sheets, pay adjustments, cash counts: since 2026-12-16 the database
+   gives them only to admins, SV, Secretary and roles granted Productivity or
+   Daily Close (firestore.rules moneyRole). Same test here, so other roles
+   never ask for them. Listed as optional too: if the two ever disagree, the
+   person still gets in, just without them. */
+var MONEY_COLLECTIONS = ['cashcounts','commadj','payouts'];
+var OPTIONAL_COLLECTIONS = ['purchaseOrders','expenses','payroll'].concat(MONEY_COLLECTIONS);
+function moneyCollectionsAllowed(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;    // local / pre-auth
+  if (CURRENT_USER.isAdmin || CURRENT_USER.role==='SV' || CURRENT_USER.role==='Secretary') return true;
+  return typeof can==='function' && (can('productivity') || can('dailyclose'));
+}
 function syncCollections(){
-  var cols = (typeof canFinance==='function' && canFinance()) ? COLLECTIONS.concat(FINANCE_COLLECTIONS) : COLLECTIONS;
+  var base = moneyCollectionsAllowed() ? COLLECTIONS : COLLECTIONS.filter(function(c){ return MONEY_COLLECTIONS.indexOf(c)<0; });
+  var cols = (typeof canFinance==='function' && canFinance()) ? base.concat(FINANCE_COLLECTIONS) : base;
   if (typeof can!=='function' || can('parts_manage')) cols = cols.concat(PO_COLLECTIONS);
   if (typeof canSeePay==='function' && canSeePay()) cols = cols.concat(PAYROLL_COLLECTIONS);
   return cols;
@@ -9042,20 +9054,22 @@ function _payIdOf(p){ return (p && p.date) ? String(p.date) : canonJSON(p); }
 function mergePayments(base, local, server){
   base=base||[]; local=local||[]; server=server||[];
   var inBase={}; base.forEach(function(p){ inBase[_payIdOf(p)]=canonJSON(p); });
-  var srvById={}; server.forEach(function(p){ srvById[_payIdOf(p)]=p; });
+  var locById={}; local.forEach(function(p){ locById[_payIdOf(p)]=p; });
   var out=[], have={};
-  local.forEach(function(p){
-    var k=_payIdOf(p), sp=srvById[k];
-    // untouched here but edited on the server → take the server's version
-    if (sp && inBase[k]!==undefined && inBase[k]===canonJSON(p) && canonJSON(sp)!==inBase[k]) p=sp;
-    out.push(p); have[k]=1;
+  /* The server's list first, in the server's order, so a non-admin's write
+     only ever adds after what is already saved (firestore.rules
+     paymentsAppendOnly). */
+  server.forEach(function(sp){
+    var k=_payIdOf(sp), lp=locById[k];
+    if (!lp){
+      if (inBase[k]!==undefined && canonJSON(sp)===inBase[k]) return;   // removed here on purpose (admin)
+      out.push(sp); have[k]=1; return;                                  // added or edited elsewhere: keep it
+    }
+    // edited here (admin correction) → ours; untouched here → the server's
+    out.push((inBase[k]!==undefined && canonJSON(lp)===inBase[k]) ? sp : lp); have[k]=1;
   });
-  server.forEach(function(p){
-    var k=_payIdOf(p); if (have[k]) return;
-    if (inBase[k]!==undefined && canonJSON(p)===inBase[k]) return;   // removed here on purpose
-    out.push(p); have[k]=1;                                          // added (or edited) elsewhere: keep it
-  });
-  return out.sort(function(a,b){ return String(a&&a.date||'')<String(b&&b.date||'')?-1:String(a&&a.date||'')>String(b&&b.date||'')?1:0; });
+  local.forEach(function(lp){ var k=_payIdOf(lp); if (!have[k]){ out.push(lp); have[k]=1; } });   // new here: after
+  return out;
 }
 var JOB_MONEY_KEYS = ['orNumber','billedAt','orVoid','releasedAt'];
 function mergeJobForms(base, local, server){
@@ -10153,6 +10167,7 @@ function saveStaffPassword(){
 function resetPwRandom(uid){
   if(!isAdminUser()){ toast('Admins only','err'); return; }
   var u=(ACCOUNTS||[]).find(function(x){return x.uid===uid;}); if(!u) return;
+  if(!canResetPwOf(u)){ toast('Only the owner can reset an admin’s or the owner’s password','err'); return; }
   var who=esc(u.name||u.username||u.email);
   confirmModal('Reset '+who+'’s password?',
     'This makes a brand-new <b>random</b> password and shows it to you <b>once</b>. Their old password stops working right away, and nothing is saved anywhere. Continue?',
@@ -10174,9 +10189,15 @@ function _doResetPwRandom(u){
     .then(function(res){ closeModal(); showOncePassword(u, (res&&res.data&&res.data.password)||''); refreshAccounts(); })
     .catch(function(e){ toast(_fnResetError(e),'err'); });
 }
+/* The reset service refuses the owner's and every admin's account for anyone
+   but the owner (reset-guard.js, 2026-12-16), so the button isn't offered there. */
+function canResetPwOf(u){
+  if (typeof IS_OWNER!=='undefined' && IS_OWNER) return true;   // set from the owner's sign-in (part24)
+  return !(u && u.isAdmin);                                        // the owner is an admin in every shop
+}
 function _fnResetError(e){
-  var code=(e&&e.code)||'';
-  if(code.indexOf('permission-denied')>=0) return 'Admins only.';
+  var code=(e&&e.code)||'', msg=(e&&e.message)||'';
+  if(code.indexOf('permission-denied')>=0) return (msg && msg!=='Admins only.' && !/PERMISSION/i.test(msg)) ? msg : 'Admins only.';
   if(code.indexOf('unauthenticated')>=0) return 'Please sign in again.';
   if(code.indexOf('not-found')>=0) return 'User not found here — or the reset service isn’t deployed yet.';
   if(code.indexOf('internal')>=0) return 'The reset service isn’t deployed yet — see password-reset-kit/README.';
@@ -10276,7 +10297,8 @@ VIEWS.accounts = function(){
         '<td class="r">'+
           '<button class="btn xs" onclick="editAccountDialog(\''+u.uid+'\')">✎ Edit</button> '+
           '<button class="btn xs ghost" onclick="passwordDialog(\''+u.uid+'\')">🔑 Password</button> '+
-          '<button class="btn xs ghost" onclick="resetPwRandom(\''+u.uid+'\')" title="Reset to a new random password, shown once">🎲 Reset</button>'+
+          (canResetPwOf(u) ? '<button class="btn xs ghost" onclick="resetPwRandom(\''+u.uid+'\')" title="Reset to a new random password, shown once">🎲 Reset</button>'
+                           : '<span class="muted small" title="Only the owner can reset an admin’s or the owner’s password">owner resets</span>')+
         '</td></tr>';
     }).join('');
     accHTML = '<div class="card pad0"><table class="tbl"><thead><tr><th>Staff</th><th>Role</th><th>Status</th><th class="r">Actions</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
