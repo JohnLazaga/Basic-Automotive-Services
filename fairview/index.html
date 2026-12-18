@@ -815,7 +815,7 @@ var BRANCH = {"id":"main","slug":"fairview","name":"Basic by JMSI — Fairview (
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-17 · e8e8612';
+var APP_VERSION = 'v1.3.0 · 2026-12-18 · 8461ee9';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2594,7 +2594,7 @@ function apptForm(a){
     field('Time','<input id="apTime" type="time" value="'+attr(a.time||'09:00')+'">')+
     field('Plate','<input id="apPlate" value="'+attr(cleanPlate(a.plate))+'" oninput="plateInput(this);apLookup()" placeholder="ABC1234" autocapitalize="characters" autocomplete="off">')+
     field('Customer','<input id="apCust" value="'+attr(a.customer||'')+'">')+
-    field('Contact #','<input id="apContact" value="'+attr(a.contactNumber||'')+'">')+
+    ((!a.id || contactInputsShown()) ? field('Contact #','<input id="apContact" value="'+attr(a.contactNumber||'')+'">') : '')+
     field('Vehicle','<input id="apVeh" value="'+attr(a.vehicle||'')+'" placeholder="2019 Toyota Vios">')+
     field('Service','<input id="apSvc" value="'+attr(a.service||'')+'">')+
     field('Service Adviser','<select id="apSA">'+optionList(staffByRole('SA'),a.assignedTo,true)+'</select>')+
@@ -2620,6 +2620,7 @@ function saveAppt(id){
   var data={ date:val('apDate'), time:val('apTime'), plate:cleanPlate(val('apPlate')), customer:val('apCust'),
     contactNumber:val('apContact'), vehicle:val('apVeh'), service:val('apSvc'), assignedTo:val('apSA'),
     bayId:val('apBay'), status:val('apStatus'), notes:val('apNotes') };
+  if (typeof document!=='undefined' && !document.getElementById('apContact')) delete data.contactNumber;   // hidden: leave as is
   if (id){ var a=S.appointments.find(function(x){return x.id===id;}); Object.assign(a,data); }
   else { data.id=uid('ap'); data.jobId=null; S.appointments.push(data); }
   persist(); closeModal(); toast('Appointment saved'); render();
@@ -2844,7 +2845,11 @@ var INGRESS_REQUIRED = [
   ['year','Year'],['make','Make'],['model','Model'],
   ['odometer','Ingress odometer'] ];
 function jobMissingFields(j){
+  // A role without "Customer phone & address" can't see those fields once a
+  // branch's contacts are separated, so it isn't asked for them (the SA is).
+  var hideC = (typeof contactInputsShown==='function') && !contactInputsShown();
   return INGRESS_REQUIRED.filter(function(f){
+    if(hideC && CONTACT_FIELDS.indexOf(f[0])>=0) return false;
     var v=j[f[0]];
     if(f[0]==='odometer') return !(Number(v)>0);
     return !String(v==null?'':v).trim();
@@ -4410,8 +4415,8 @@ function jobDetailsPanel(j){
     banner+
     '<div class="ksmall">'+
       /* from Ingress */
-      kv('Owner', esc(j.owner||'—'))+ kv('Contact', esc((j.contactPerson||'')+' · '+(j.contactNumber||'')))+
-      kv('Address', esc(j.address||'—'))+ kv('Chassis #', esc(j.chassis||'—'))+
+      kv('Owner', esc(j.owner||'—'))+ (contactInputsShown() ? kv('Contact', esc((j.contactPerson||'')+' · '+(j.contactNumber||'')))+
+      kv('Address', esc(j.address||'—')) : '')+ kv('Chassis #', esc(j.chassis||'—'))+
       kv('Vehicle', esc((j.year+' '+j.make+' '+j.model).trim()||'—'))+ kv('Variant', esc(j.variant||'—'))+
       kv('Date in', fmtDate(j.dateIn))+ kv('ETD', fmtDate(j.etd))+
       kv('Ingress odometer', odo(j.odometer))+
@@ -4433,10 +4438,11 @@ function editJobDetails(id){
   openModal('Edit job details',
     '<div class="grid2">'+
     field('Owner','<input id="jdOwner" value="'+attr(j.owner)+'">')+
-    field('Address','<input id="jdAddr" value="'+attr(j.address)+'">')+
-    field('Contact person','<input id="jdCP" value="'+attr(j.contactPerson)+'">')+
-    field('Contact #','<input id="jdContact" value="'+attr(j.contactNumber)+'">')+
-    field('Customer TIN','<input id="jdTin" value="'+attr(j.customerTin||'')+'">')+
+    (contactInputsShown() ?
+      field('Address','<input id="jdAddr" value="'+attr(j.address)+'">')+
+      field('Contact person','<input id="jdCP" value="'+attr(j.contactPerson)+'">')+
+      field('Contact #','<input id="jdContact" value="'+attr(j.contactNumber)+'">')+
+      field('Customer TIN','<input id="jdTin" value="'+attr(j.customerTin||'')+'">') : '')+
     field('Chassis #','<input id="jdChassis" value="'+attr(j.chassis)+'">')+
     field('Year','<input id="jdYear" type="number" value="'+attr(j.year||'')+'">')+
     vehNameFields('jd', j)+
@@ -4463,8 +4469,11 @@ function editJobDetails(id){
 var jdCtx=null;
 function saveJobDetails(){
   var j=jobById(jdCtx);
-  j.owner=val('jdOwner'); j.address=val('jdAddr'); j.contactPerson=val('jdCP'); j.contactNumber=val('jdContact');
-  j.customerTin=val('jdTin'); j.chassis=val('jdChassis'); j.year=val('jdYear'); j.make=val('jdMake'); j.model=val('jdModel'); j.variant=val('jdVariant'); j.dateIn=val('jdDateIn'); j.etd=val('jdEtd');
+  j.owner=val('jdOwner');
+  if(typeof document==='undefined' || document.getElementById('jdCP')){   // hidden from roles without contacts
+    j.address=val('jdAddr'); j.contactPerson=val('jdCP'); j.contactNumber=val('jdContact'); j.customerTin=val('jdTin');
+  }
+  j.chassis=val('jdChassis'); j.year=val('jdYear'); j.make=val('jdMake'); j.model=val('jdModel'); j.variant=val('jdVariant'); j.dateIn=val('jdDateIn'); j.etd=val('jdEtd');
   j.odometer=Number(val('jdOdo'))||0; j.lastServiceOdo=val('jdLastOdo')===''?'':Number(val('jdLastOdo'))||0; j.jobHours=Number(val('jdHours'))||0; j.assessedBy=val('jdAssess');
   j.inspection=j.inspection||{}; j.inspection.fuel=(val('jdFuel')===''?'':Number(val('jdFuel'))||0); j.inspection.condition=val('jdCond');
   j.siParts=String(val('jdSIP')||'').trim(); j.siLabor=String(val('jdSIL')||'').trim();
@@ -5387,8 +5396,9 @@ VIEWS.estimate = function(id){
         field('Approved by (SV)','<select onchange="setEstField(\''+e.id+'\',\'approvedSV\',this.value)">'+optionList(staffByRole('SV'),e.approvedSV,true)+'</select>')+
       '</div>'+
       '<div class="card"><h2>Customer / Vehicle</h2><div class="ksmall">'+
-        kv('Owner',esc(e.owner))+kv('Contact person',esc(e.contactPerson))+kv('Contact #',esc(e.contactNumber))+
-        kv('Address',esc(e.address||(vehicleByPlate(e.plate)||{}).address||''))+
+        kv('Owner',esc(e.owner))+
+        (contactInputsShown() ? kv('Contact person',esc(e.contactPerson))+kv('Contact #',esc(e.contactNumber))+
+          kv('Address',esc(e.address||(vehicleByPlate(e.plate)||{}).address||'')) : '')+
         kv('Vehicle',esc(e.year+' '+e.make+' '+e.model))+kv('Odometer',num(e.odometer)+' km')+'</div></div>'+
     '</div></div></div>';
 };
@@ -5547,9 +5557,10 @@ VIEWS.vehicle = function(id){
         '<button class="btn sm ghost" onclick="publishPortalNow(\''+v.id+'\')">↑ Publish/refresh</button></div>'+
         '<div class="muted small mt8">Scans resolve once hosted at:<br><code class="qr-url">'+esc(portalLink(v.id))+'</code></div></div>'+
       '<div class="card"><h2>Owner / Vehicle</h2><div class="ksmall">'+
-        kv('Owner',esc(v.owner))+kv('Address',esc(v.address||'—'))+kv('Contact',esc(v.contactPerson+' · '+v.contactNumber))+
+        kv('Owner',esc(v.owner))+
+        (contactInputsShown() ? kv('Address',esc(v.address||'—'))+kv('Contact',esc((v.contactPerson||'')+' · '+(v.contactNumber||''))) : '')+
         kv('Chassis #',esc(v.chassis||'—'))+kv('Year/Make/Model',esc(v.year+' '+v.make+' '+v.model))+kv('Variant',esc(v.variant||'—'))+kv('Last service odo',odo(vehLastServiceOdo(v)))+
-        kv('Portal PIN',esc(v.portalPin||'— (customer sets on first scan)'))+'</div></div>'+
+        portalPinRow(v)+'</div></div>'+
     '</div></div></div>';
 };
 
@@ -5567,9 +5578,10 @@ function editVehicle(id){
     '<div class="grid2">'+
     field('Plate','<input id="vehPlate" value="'+attr(cleanPlate(v.plate))+'" oninput="plateInput(this);vehPlateCheck()" placeholder="ABC1234" autocapitalize="characters" autocomplete="off">')+
     field('Registered owner','<input id="vehOwner" value="'+attr(v.owner||'')+'">')+
-    field('Contact person','<input id="vehCP" value="'+attr(v.contactPerson||'')+'">')+
-    field('Contact #','<input id="vehContact" value="'+attr(v.contactNumber||'')+'">')+
-    field('Address','<input id="vehAddr" value="'+attr(v.address||'')+'">')+
+    ((!id || contactInputsShown()) ?
+      field('Contact person','<input id="vehCP" value="'+attr(v.contactPerson||'')+'">')+
+      field('Contact #','<input id="vehContact" value="'+attr(v.contactNumber||'')+'">')+
+      field('Address','<input id="vehAddr" value="'+attr(v.address||'')+'">') : '')+
     field('Chassis #','<input id="vehChassis" value="'+attr(v.chassis||'')+'">')+
     field('Year','<input id="vehYear" type="number" value="'+attr(v.year||'')+'">')+
     vehNameFields('veh', v)+
@@ -5577,7 +5589,8 @@ function editVehicle(id){
     field('Last service odometer','<input id="vehOdo" type="number" value="'+attr(v.odometer||0)+'">')+
     field('Next service odometer','<input id="vehNextOdo" type="number" value="'+attr(v.nextServiceOdo||'')+'">')+
     field('Next service date','<input id="vehNextDate" type="date" value="'+attr(v.nextServiceDate||'')+'">')+
-    field('Portal PIN','<input id="vehPin" inputmode="numeric" maxlength="6" value="'+attr(v.portalPin||'')+'" placeholder="blank = customer sets it on first scan">','Customers enter this to open their QR portal. You can view or change it here.')+
+    (portalPinOnServer() ? '' :
+      field('Portal PIN','<input id="vehPin" inputmode="numeric" maxlength="6" value="'+attr(v.portalPin||'')+'" placeholder="blank = customer sets it on first scan">','Customers enter this to open their QR portal. You can view or change it here.'))+
     '</div>',
     vehicleModalOpts(id));
   vehCtx=id||null;
@@ -5636,6 +5649,9 @@ function saveVehicle(){
     chassis:val('vehChassis'), year:val('vehYear'), make:val('vehMake'), model:val('vehModel'), variant:val('vehVariant'),
     odometer:Number(val('vehOdo'))||0, nextServiceDate:val('vehNextDate'), nextServiceOdo:Number(val('vehNextOdo'))||'', address:val('vehAddr'),
     portalPin:(val('vehPin')||'').replace(/\D/g,'').slice(0,6) };
+  // Fields not on the form (hidden contacts; the PIN on cloud branches) are left as they are.
+  if (!document.getElementById('vehCP')) CONTACT_FIELDS.forEach(function(k){ delete data[k]; });
+  if (!document.getElementById('vehPin')) delete data.portalPin;
   var vid;
   if(vehCtx){
     var rec=vehicleById(vehCtx), oldPlate=(rec&&rec.plate||'').toUpperCase();
@@ -5946,6 +5962,37 @@ function saveStaff(){ var data={ name:val('stName'), nickname:val('stNick'), rol
 function delStaff(id){
   if (typeof requireDelete==='function' && !requireDelete('staff records')) return;
   S.staff=S.staff.filter(function(s){return s.id!==id;}); persist(); render(); }
+
+/* ---- Portal PIN on cloud branches (2026-12-18) ---------------------------
+   The PIN is kept only as the portal's hash, which staff cannot read. Staff see
+   whether one is set; a contact role can Reset it: the server makes a new
+   random 6-digit PIN, stores its hash and shows the PIN here once. Local
+   (mini-PC) branches keep the old PIN field. */
+function portalPinOnServer(){ return (typeof cloudOn==='function' && cloudOn()) && !(typeof dataLocal==='function' && dataLocal()); }
+function portalPinRow(v){
+  if (!portalPinOnServer()) return kv('Portal PIN',esc(v.portalPin||'— (customer sets on first scan)'));
+  var set = v.portalPinAt || v.portalPin;
+  var txt = set ? 'Set'+(v.portalPinAt?' · '+fmtDate(String(v.portalPinAt).slice(0,10)):'') : '— (customer sets on first scan)';
+  var btn = canSeeContacts() ? ' <button class="btn sm ghost" onclick="resetPortalPin(\''+v.id+'\')">🔑 Reset PIN</button>' : '';
+  return kv('Portal PIN', esc(txt)+btn);
+}
+function resetPortalPin(id){
+  var v=vehicleById(id); if(!v) return;
+  confirmModal('Reset the portal PIN?',
+    'A new 6-digit PIN is made for '+(v.plate||'this vehicle')+'. The customer\'s current PIN stops working. You will see the new PIN once: tell it to the customer.',
+    function(){
+      if (typeof firebase==='undefined' || !firebase.functions){ toast('Not connected','err'); return; }
+      firebase.functions().httpsCallable('portalResetPin')({ branch:branchId(), vehicleId:id }).then(function(r){
+        var d=(r&&r.data)||{};
+        v.portalPinAt=d.at||new Date().toISOString();
+        openModal('New portal PIN',
+          '<div class="center"><div class="muted small">'+esc(v.plate||'')+' · tell the customer</div>'+
+          '<div style="font-size:40px;font-weight:800;letter-spacing:8px;margin:14px 0">'+esc(d.pin||'')+'</div>'+
+          '<div class="muted small">This PIN is not stored anywhere readable and will not be shown again.</div></div>',
+          { footer:'<button class="btn primary" onclick="closeModal();render()">Done</button>', width:'380px' });
+      }).catch(function(e){ toast('Could not reset the PIN: '+((e&&e.message)||e),'err'); });
+    },'Reset PIN');
+}
 
 
 /* ===== */
@@ -7560,7 +7607,7 @@ function afterServiceDoc(j){
 function docPostJob(j){
   var body=docHeader('Post Job Report · '+j.no)+
     metaCols(
-      [['Plate', esc(j.plate)],['Owner', esc(j.owner)],['Contact', esc(j.contactPerson+' · '+j.contactNumber)],
+      [['Plate', esc(j.plate)],['Owner', esc(j.owner)],['Contact', esc((j.contactPerson||'')+' · '+(j.contactNumber||''))],
        ['Vehicle', esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:''))],['Chassis #', esc(j.chassis)],
        ['Ingress Odo', num(j.odometer)+' km'],['Last Service Odo', j.lastServiceOdo?num(j.lastServiceOdo)+' km':'—']],
       [['Date in', fmtDate(j.dateIn)],['ETD', fmtDate(j.etd)],['Service Adviser', esc(staffName(j.saId))],
@@ -7587,7 +7634,7 @@ function billingBody(j, rel){
   var sh=S.shop;
   return docHeader('FINAL BILLING RECEIPT · '+(j.orNumber||''))+
     metaCols(
-      [['Plate', esc(j.plate)],['Owner', esc(j.owner)],['Contact', esc(j.contactPerson+' · '+j.contactNumber)],
+      [['Plate', esc(j.plate)],['Owner', esc(j.owner)],['Contact', esc((j.contactPerson||'')+' · '+(j.contactNumber||''))],
        ['Vehicle', esc((j.year+' '+j.make+' '+j.model).trim()+(j.variant?' '+j.variant:''))],['Chassis #', esc(j.chassis)],
        ['JO #', esc(j.no)]],
       [['Date', fmtDate(j.billedAt)],['TIN', esc(j.customerTin||'—')],].concat((String(j.siParts||'').trim()||String(j.siLabor||'').trim()) ? [['Parts SI', esc(j.siParts||'—')],['Labor SI', esc(j.siLabor||'—')]] : [['SI reference', esc(j.siRef||'—')]]).concat([
@@ -8122,7 +8169,7 @@ function portalDataForVehicle(v){
         odo:Number(j.lastServiceOdo)||Number(j.odometer)||0,
         amount:b.gross, warranty:!!j.warranty,
         report:{
-          orNumber:j.orNumber||'', jo:j.no||'', tin:j.customerTin||'', siRef:j.siRef||'', siParts:j.siParts||'', siLabor:j.siLabor||'',
+          orNumber:j.orNumber||'', jo:j.no||'', tin:((typeof cloudOn==='function'&&cloudOn())?'':(j.customerTin||'')), siRef:j.siRef||'', siParts:j.siParts||'', siLabor:j.siLabor||'',
           ingressOdo:Number(j.odometer)||0, lastOdo:Number(j.lastServiceOdo)||0,
           warranty:!!j.warranty, comeback:(j.comebackOf?((jobById(j.comebackOf)||{}).no||''):''),
           workAuth:(j.workAuth||[]).map(function(a){ return { desc:a.desc||'', amount:Number(a.amount)||0, approvedBy:a.approvedBy||'', method:a.method||'', at:a.at||'' }; }),
@@ -8343,13 +8390,13 @@ function publishPortalDoc(vehicleId){
   if(typeof jobsHistoryReady==='function' && !jobsHistoryReady()){ _portalQueue[vehicleId]=true; return; }
   try {
     var pdata = portalDataForVehicle(v);
-    // Carry a PIN hash (not the PIN) so the customer portal can gate client-side.
-    if(v.portalPin && typeof portalHashPin==='function'){
-      portalHashPin(vehicleId, v.portalPin).then(function(h){ pdata.pinHash=h; bcol('portal').doc(vehicleId).set(pdata); })
-        .catch(function(){ bcol('portal').doc(vehicleId).set(pdata); });
-    } else {
-      bcol('portal').doc(vehicleId).set(pdata);   // no pin → no hash (open / claim)
-    }
+    // 2026-12-18: the snapshot carries no customer phone (anyone with the QR
+    // link of a no-PIN shop could read it), and the app never sends a PIN hash:
+    // only the server sets it (customer's first PIN, or staff Reset PIN), and a
+    // merge keeps it. firestore.rules refuse a write that changes pinHash.
+    delete pdata.contact;
+    pdata.contact = firebase.firestore.FieldValue.delete();
+    bcol('portal').doc(vehicleId).set(pdata, { merge:true }).catch(function(e){ console.error('portal publish', e); });
   } catch(e){ /* non-fatal */ }
 }
 /* Shared, always-current shop details for the portal. Written to portal/_shop so
@@ -8455,6 +8502,11 @@ if (typeof module!=='undefined' && module.exports){
     cloudDocFormB:function(c,r){ return cloudDocForm(c,r); },
     setCostsForTest:function(c,on){ COSTS=c||{jobs:{},est:{},labor:{}}; _costSyncOn=!!on; },
     applyCostOverlay:function(c){ return applyCostOverlay(c); },
+    contactStrip:contactStrip, contactPick:contactPick, contactsSeparated:contactsSeparated, canSeeContacts:canSeeContacts,
+    contactInputsShown:contactInputsShown, contactHoldPending:contactHoldPending, cloudPersistContacts:cloudPersistContacts,
+    applyContactOverlay:function(c,h){ return applyContactOverlay(c,h); }, portalPinRow:portalPinRow,
+    setContactsForTest:function(map, on, loaded, snap){ CONTACTS=map||{}; _contactSyncOn=!!on; _contactsLoaded=!!loaded; _contactSnap=snap||{}; },
+    getContactSnap:function(){ return _contactSnap; },
     orSeriesRows:orSeriesRows, joSeriesRows:joSeriesRows, seriesGaps:seriesGaps,
     docJoSeries:docJoSeries, docOrSeries:docOrSeries,
     jobVoided:jobVoided, jobCancelled:jobCancelled, jobLive:jobLive,
@@ -8624,17 +8676,17 @@ async function portalHashPin(id, pin){
   var buf = await crypto.subtle.digest('SHA-256', enc);
   return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0'+b.toString(16)).slice(-2); }).join('');
 }
-/* Staff-side: pick up customer PIN claims (anonymous create, like appt_requests),
-   record the PIN on the vehicle so staff can view it, then republish + clear. */
+/* Staff-side: clear customer PIN claims left by the old server. Until
+   2026-12-18 they carried the plain PIN, copied onto the vehicle for staff to
+   view; now only the portal's hash exists and staff use Reset PIN. */
 function subscribePortalClaims(){
   if(typeof FB==='undefined' || !FB || !FB.db) return;
   try{
     bcol('portal_claims').onSnapshot(function(snap){
       snap.docChanges().forEach(function(ch){
         if(ch.type!=='added') return;
-        var d=ch.doc.data()||{}; var v=vehicleById(d.vehicleId);
-        var pin=String(d.pin||'').replace(/\D/g,'').slice(0,6);
-        if(v && !v.portalPin && pin.length>=4){ v.portalPin=pin; persist(); if(typeof publishPortalDoc==='function') publishPortalDoc(d.vehicleId); }
+        // Since 2026-12-18 the plain PIN is never kept (staff use Reset PIN);
+        // claims left by the old server are just cleared.
         ch.doc.ref.delete().catch(function(){});
       });
     }, function(){ /* rules not deployed yet / offline — ignore */ });
@@ -8645,6 +8697,7 @@ function subscribePortalClaims(){
 var _apptReqData={}, _apptReqQueue=[], _apptReqShowing=false, _apptReqSub=null;
 function subscribeApptRequests(){
   if(typeof FB==='undefined'||!FB||!FB.db||_apptReqSub) return;
+  if(!canSeeContacts()) return;     // a request is a customer's name and phone (rules: contact roles only)
   try{
     _apptReqSub=bcol('appt_requests').where('status','==','new').onSnapshot(function(snap){
       snap.docChanges().forEach(function(ch){
@@ -8979,8 +9032,10 @@ function startJobHistory(cut){
       if (snap.metadata.fromCache) return;                      // wait for the server
       first = false;
       _applyingRemote = true;
+      var cHeld = contactHoldPending('jobs');
       var held = applyRemoteSnapshot('jobs', jobsUnion());
       applyCostOverlay('jobs');
+      applyContactOverlay('jobs', cHeld);
       if (typeof billBaseline==='function') billBaseline();
       _applyingRemote = false;
       JOBS_FULL = true;
@@ -9011,8 +9066,10 @@ function onCollectionSnapshot(c, snap, merged){
   var incoming = merged || snap.docs.map(function(d){ return d.data(); });
   // Photos re-attach off the OLD S.jobs, so this must run before the merge.
   if (c==='jobs'){ attachJobPhotos(incoming, S.jobs); attachPmsPhotos(incoming, S.jobs); }
+  var cHeld = contactHoldPending(c);                        // contacts typed here, not yet written
   var held = applyRemoteSnapshot(c, incoming);
   applyCostOverlay(c);                                      // cost roles: costs back onto the fresh records
+  applyContactOverlay(c, cHeld);                            // contact roles: phone/address back on
   if (c==='jobs' && typeof billBaseline==='function') billBaseline();   // another device's change is theirs to log
   _applyingRemote = false;
   // Anything held back is still owed to the server; make sure a write is queued
@@ -9077,6 +9134,7 @@ async function cloudPersist(){
     try { await bcol('meta').doc('counters').set(plain(S.counters)); _metaSnap.counters = cntJSON; } catch(e){ console.error('counters', e); }
   }
   var cols = syncCollections();
+  var fresh = {};                // records first written this pass (contacts: create-only for non-contact roles)
   for (var i=0;i<cols.length;i++){
     var c = cols[i];
     var cur = {}; (S[c]||[]).forEach(function(r){ cur[r.id]=r; });
@@ -9088,6 +9146,7 @@ async function cloudPersist(){
       var docForm = cloudDocForm(c, rec);   // no photo bytes; no costs once separated (Option B)
       var js = JSON.stringify(docForm);
       if (prev[id] === js) continue;                            // unchanged (photo-only edits don't rewrite the job doc)
+      if (prev[id] === undefined) (fresh[c] = fresh[c] || {})[id] = 1;
       try {
         if (c==='jobs'){ await writeJobMerged(id); }            // never overwrite another device's newer work (FB-1797)
         else { await bcol(c).doc(id).set(plain(docForm)); prev[id] = js; }   // mark synced only on success
@@ -9100,6 +9159,7 @@ async function cloudPersist(){
       if(!cur[did]){ try { await bcol(c).doc(did).delete(); delete prev[did]; } catch(e){ fails++; console.error('del '+c+'/'+did, e); } }
     }
   }
+  fails += await cloudPersistContacts(fresh);   // customer contacts (Phase 2 step 3), after their records
   await cloudPersistPhotos();     // job photos sync as their own docs in `jobphotos`
   await cloudPersistPmsPhotos();  // PMS inspection photos sync as their own docs in `pmsphotos`
   return fails;
@@ -9402,10 +9462,130 @@ async function cloudPersistPhotos(){
 /* The form a record takes in Firestore — jobs shed their photo bytes. */
 function cloudDocForm(c, rec){
   var r = (c==='jobs') ? jobDocForCloud(rec) : rec;
-  if (!costsSeparated()) return r;
-  if (c==='jobs' || c==='estimates') return costStripLines(c, r);
-  if (c==='labor') return costStripLabor(r);
+  if (costsSeparated()){
+    if (c==='jobs' || c==='estimates') r = costStripLines(c, r);
+    else if (c==='labor') r = costStripLabor(r);
+  }
+  if (contactsSeparated() && _own(CONTACT_PREFIX, c)) r = contactStrip(r);
   return r;
+}
+
+/* ---- Phase 2 step 3: customer contacts kept off the records everyone downloads
+   (2026-12-18, spec docs/superpowers/specs/2026-12-18-customer-contacts.md).
+   Once a branch is separated (meta/shop.contactsSeparated, set by
+   sync/separate-contacts.js), vehicles, jobs, estimates and appointments are
+   written WITHOUT phone, address, contact person and TIN. Those live in
+   contacts/{v|j|e|a}_{id}, which only admins and the "Customer phone &
+   address" permission read (firestore.rules contactRole).
+   - Writing: a contact role writes a record's contacts doc when its values
+     changed. Anyone else writes one only for a record they just created (so a
+     phone typed at intake is kept); the rules let them create, not change.
+   - Reading (contact roles only): one listener on contacts fills CONTACTS and
+     puts the values back onto the records in memory, where every screen and
+     printout already looks for them. Other roles simply see them blank. */
+var CONTACT_FIELDS = ['contactNumber','contactPerson','address','customerTin'];
+var CONTACT_PREFIX = { vehicles:'v', jobs:'j', estimates:'e', appointments:'a' };
+var CONTACTS = {}, _contactSnap = {}, _contactSubs = [], _contactSyncOn = false, _contactsLoaded = false;
+function contactsSeparated(){ return !!(typeof S!=='undefined' && S && S.shop && S.shop.contactsSeparated===true); }
+function canSeeContacts(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;    // local / pre-auth
+  if (CURRENT_USER.isAdmin) return true;
+  return typeof can==='function' && can('contacts');
+}
+/* Show the phone / address inputs on edit forms? Hidden from roles that can't
+   see them, so a blank field can never be mistaken for "no phone". */
+function contactInputsShown(){ return !contactsSeparated() || canSeeContacts(); }
+function contactKey(c, id){ return CONTACT_PREFIX[c]+'_'+id; }
+function contactPick(rec){
+  var o = {}; if (!rec) return o;
+  CONTACT_FIELDS.forEach(function(k){ if (_own(rec,k) && rec[k]!==undefined && rec[k]!==null) o[k]=rec[k]; });
+  return o;
+}
+function contactJSON(vals){ return canonJSON(vals||{}); }
+function contactStrip(rec){
+  if (!rec) return rec;
+  var has = CONTACT_FIELDS.some(function(k){ return _own(rec,k); });
+  if (!has) return rec;
+  var copy = {}; for (var k in rec){ if (_own(rec,k) && CONTACT_FIELDS.indexOf(k)<0) copy[k]=rec[k]; }
+  return copy;
+}
+/* Values typed here and not yet written survive a fresh copy of the record
+   arriving from the server (which carries no contacts). */
+function contactHoldPending(c){
+  var held = {};
+  if (!_contactSyncOn || !_contactsLoaded || !_own(CONTACT_PREFIX, c)) return held;
+  (S[c]||[]).forEach(function(r){
+    if (!r || !r.id) return;
+    var key = contactKey(c, r.id), vals = contactPick(r);
+    if (contactJSON(vals) !== (_own(_contactSnap,key) ? _contactSnap[key] : contactJSON({}))) held[r.id] = vals;
+  });
+  return held;
+}
+function applyContactOverlay(c, held){
+  if (!_contactSyncOn || !_contactsLoaded) return;
+  var cs = c ? [c] : Object.keys(CONTACT_PREFIX);
+  cs.forEach(function(cc){
+    if (!_own(CONTACT_PREFIX, cc)) return;
+    (S[cc]||[]).forEach(function(r){
+      if (!r || !r.id) return;
+      var hv = held && held[r.id];
+      var m = hv || CONTACTS[contactKey(cc, r.id)];
+      if (!m) return;
+      CONTACT_FIELDS.forEach(function(k){ if (_own(m,k)) r[k] = m[k]; });
+    });
+  });
+}
+function stopContactSync(){ _contactSubs.forEach(function(u){ try{u();}catch(e){} }); _contactSubs=[]; _contactSyncOn=false; _contactsLoaded=false; }
+/* Start (once) for a contact role in a separated branch. */
+function startContactSync(){
+  if (_contactSyncOn || !contactsSeparated() || !canSeeContacts()) return;
+  if (typeof firebase==='undefined' || (typeof dataLocal==='function' && dataLocal())) return;
+  _contactSyncOn = true;
+  var u = bcol('contacts').onSnapshot(function(snap){
+    if (snap.metadata.hasPendingWrites) return;
+    var held = {}; Object.keys(CONTACT_PREFIX).forEach(function(c){ held[c] = contactHoldPending(c); });
+    var touched = {};
+    snap.docChanges().forEach(function(ch){
+      var key = ch.doc.id, v = ch.doc.data()||{};
+      if (ch.type==='removed'){ delete CONTACTS[key]; delete _contactSnap[key]; }
+      else { var vals = contactPick(v); CONTACTS[key] = vals; _contactSnap[key] = contactJSON(vals); }
+      touched[v.coll || ''] = 1;
+    });
+    var first = !_contactsLoaded; _contactsLoaded = true;
+    Object.keys(CONTACT_PREFIX).forEach(function(c){ if (first || touched[c]) applyContactOverlay(c, held[c]); });
+    if (!modalOpen()) render();
+  }, function(err){ console.error('contacts listener', err); _contactSyncOn = false; });
+  _contactSubs.push(u);
+}
+/* Write the contacts docs that changed (called from cloudPersist). `fresh`:
+   {collection: {id:1}} records this pass created on the server. */
+async function cloudPersistContacts(fresh){
+  if (!contactsSeparated()) return 0;
+  var mine = canSeeContacts(), fails = 0, at = new Date().toISOString();
+  if (mine && !_contactsLoaded) return 0;      // never write blanks over values we haven't received yet
+  var cols = Object.keys(CONTACT_PREFIX).filter(function(c){ return syncCollections().indexOf(c)>=0; });
+  for (var i=0;i<cols.length;i++){
+    var c = cols[i], newIds = (fresh && fresh[c]) || {};
+    var recs = S[c]||[];
+    for (var k=0;k<recs.length;k++){
+      var r = recs[k]; if (!r || !r.id) continue;
+      var key = contactKey(c, r.id), vals = contactPick(r), js = contactJSON(vals);
+      var known = _own(_contactSnap,key) ? _contactSnap[key] : contactJSON({});
+      if (js === known) continue;
+      if (!mine){
+        // Not a contact role: only a brand-new record's values, once (create only).
+        if (!newIds[r.id] || !Object.keys(vals).length){ _contactSnap[key] = js; continue; }
+      }
+      try {
+        await bcol('contacts').doc(key).set(plain(Object.assign({ coll:c, id:r.id }, vals, { updatedAt:at })));
+        _contactSnap[key] = js; CONTACTS[key] = vals;
+      } catch(e){
+        if (!mine){ _contactSnap[key] = js; continue; }   // already existed: theirs to keep
+        fails++; console.error('save contacts/'+key, e);
+      }
+    }
+  }
+  return fails;
 }
 
 /* ---- Option B: costs kept off the records everyone downloads ---------------
@@ -9547,6 +9727,7 @@ function applyRemoteSnapshot(c, incoming){
    were the load. This adds the meta-doc listeners alongside them (no unsub). */
 function cloudSubscribe(){
   startCostSync();                  // cost roles in a separated branch (Option B)
+  startContactSync();               // contact roles in a separated branch (Phase 2 step 3)
   // Photos are NOT globally subscribed anymore (that read every photo doc on the
   // initial snapshot). Instead the currently-open job's photos are watched live by
   // watchJobPhotos(), reading only that one job's photo docs.
@@ -9560,8 +9741,13 @@ function cloudSubscribe(){
   // two documents we care about instead of the whole collection.
   var umShop = bcol('meta').doc('shop').onSnapshot(function(d){
     if (d.metadata.hasPendingWrites || !d.exists) return;
-    var wasSep = costsSeparated();
+    var wasSep = costsSeparated(), wasCSep = contactsSeparated();
     S.shop = Object.assign(S.shop||{}, d.data()); _metaSnap.shop = JSON.stringify(S.shop);
+    // Same for customer contacts (Phase 2 step 3): start clean on the new layout.
+    if (!wasCSep && contactsSeparated() && typeof location!=='undefined'){
+      if (typeof toast==='function') toast('Updating how customer details are stored — reloading…');
+      setTimeout(function(){ location.reload(); }, 1500); return;
+    }
     // The branch's costs were just moved off the records (Option B). Records in
     // this device's memory still hold them, and every one would now look
     // changed — reload so the device starts clean instead of rewriting them all.
@@ -9985,6 +10171,7 @@ var CAPS = [
   { key:'estimates',    label:'Estimates' },
   { key:'prices',       label:'See prices / running bill' },
   { key:'part_cost',    label:'Part cost & margin' },
+  { key:'contacts',     label:'Customer phone & address' },
   { key:'discounts',    label:'Apply discounts' },
   { key:'billing',      label:'Final billing / FB #' },
   { key:'billing_edit', label:'Edit billing after it is done' },
@@ -10004,19 +10191,19 @@ var CAPS = [
    and Secretary. Service Adviser bills but does not hand money back, so it is
    deliberately not granted there. */
 var DEFAULT_PERMS = {
-  SV:               { huddle:1, appointments:1, estimates:1, prices:1, part_cost:1, discounts:1, billing:1, billing_edit:1, refunds:1, receivables:1, dailyclose:1, parts_manage:1 },
-  SA:               { appointments:1, estimates:1, prices:1, billing:1, receivables:1, forms:1 },
+  SV:               { huddle:1, contacts:1, appointments:1, estimates:1, prices:1, part_cost:1, discounts:1, billing:1, billing_edit:1, refunds:1, receivables:1, dailyclose:1, parts_manage:1 },
+  SA:               { contacts:1, appointments:1, estimates:1, prices:1, billing:1, receivables:1, forms:1 },
   SM:               { estimates:1, prices:1 },
   Mechanic:         {},
   'Parts Salesman': { prices:1, parts_manage:1 },
-  Secretary:        { appointments:1, prices:1, billing:1, refunds:1, receivables:1, forms:1 }
+  Secretary:        { contacts:1, appointments:1, prices:1, billing:1, refunds:1, receivables:1, forms:1 }
 };
 
 /* Capabilities added after a shop may already have saved its own matrix. Until
    an admin saves the matrix again (which records every cap it was saved with in
    _caps), each role gets the default for them — so adding Forms does not take
    it away from the Service Adviser and Secretary of a customised shop. */
-var LATER_CAPS = ['forms','huddle'];
+var LATER_CAPS = ['forms','huddle','contacts'];
 function permsMatrix(){
   var m = (S && S.shop && S.shop.permissions) || null;
   if (!m) return DEFAULT_PERMS;
