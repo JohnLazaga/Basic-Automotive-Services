@@ -815,7 +815,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-18 · 8461ee9';
+var APP_VERSION = 'v1.3.0 · 2026-12-19 · 33941cb';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -2968,10 +2968,10 @@ function intakeForm(d){
     '</div>'+
     field('Concerns / reported issues','<textarea id="inNotes" rows="3" placeholder="One concern per line">'+esc(d.notes||'')+'</textarea>','One per line — each line becomes a checklist row on the job.')+
     ((typeof canCompanyCar==='function' && canCompanyCar())?'<label class="chk mb8"><input type="checkbox" id="inCompany"'+(d.companyCar?' checked':'')+'> Company vehicle — maintenance on our own car (no charge, no OR, no commission)</label>':'')+
-    '<div class="grid2">'+
+    (payHidden() ? '' : '<div class="grid2">'+
       field('Deposit collected (optional)','<input id="inDeposit" type="number" step="0.01" min="0" value="'+attr(d.depositAmount||'')+'" placeholder="0.00">','Recorded as a payment on the job — reduces the balance from the start.')+
     '</div>'+
-    payMethodFields('inDeposit',{ method:d.depositMethod||'Cash', bank:d.depositBank, ref:d.depositRef });
+    payMethodFields('inDeposit',{ method:d.depositMethod||'Cash', bank:d.depositBank, ref:d.depositRef }));
 }
 function intakeLookup(){ var v=vehicleByPlate(val('inPlate')); if(v){ setVal('inCP',v.contactPerson); setVal('inContact',v.contactNumber);
   setVal('inOwner',v.owner); setVal('inAddr',v.address); setVal('inChassis',v.chassis); setVal('inYear',v.year); setVal('inMake',v.make); setVal('inModel',v.model); setVal('inVariant',v.variant); setVal('inOdo',v.odometer); vehNameHint('in');
@@ -3098,12 +3098,12 @@ function jobsBodyHTML(){
       '<td>'+statusBadge(j.status)+'</td>'+
       '<td>'+esc(fmtDate(j.dateIn))+'</td>'+
       (showPrice?'<td class="r">'+peso(jobGross(j))+'</td>'+
-        '<td class="r">'+(jobBalance(j)>0?'<span class="amber">'+peso(jobBalance(j))+'</span>':'—')+'</td>':'')+
+        '<td class="r">'+(payHidden() ? (payTagChip(j)||'—') : jobBalance(j)>0?'<span class="amber">'+peso(jobBalance(j))+'</span>':'—')+'</td>':'')+
       '</tr>';
   }).join('');
   return '<div class="card pad0"><table class="tbl click"><thead><tr>'+
     '<th>JO #</th><th>Plate / Vehicle</th><th>Stage</th><th>Status</th><th>Date in</th>'+
-    (showPrice?'<th class="r">Bill</th><th class="r">Balance</th>':'')+
+    (showPrice?'<th class="r">Bill</th><th class="r">'+(payHidden()?'Payment':'Balance')+'</th>':'')+
     '</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 function jobsSearch(v){ JOB_Q=v; var el=document.getElementById('jobsBody'); if(el) el.innerHTML=jobsBodyHTML(); }
@@ -4855,28 +4855,38 @@ function billingNotSavedModal(id, err){
       '<button class="btn primary" onclick="closeModal();confirmBillingSaved(\''+id+'\')">Retry save</button>', width:'480px' });
 }
 
+/* Payments kept to money roles (Phase 2 step 4): everyone else sees the job's
+   Paid / Partly paid / Unpaid tag and nothing about the payments themselves. */
+function payHidden(){ return typeof paymentsHidden==='function' && paymentsHidden(); }
+function paidByTag(j){ return !!j && (j.payTag==='paid' || j.payTag==='none'); }
+function payTagLine(j){
+  var c = (typeof payTagChip==='function') ? payTagChip(j) : '';
+  return line2('Payment', c || '<span class="muted">—</span>');
+}
 function jobPaymentBlock(j,b){
+  var hid = payHidden();
   var showPrice = canSeeJobPrices();
-  var pays=showPrice?paymentLinesHTML(j):'';
-  var paid = b.balance<=0;
+  var pays=(showPrice && !hid)?paymentLinesHTML(j):'';
+  var paid = hid ? paidByTag(j) : b.balance<=0;
   /* Refunding is possible whether or not the balance is settled — in fact it is
      usually needed exactly when it IS settled and the receipt was then voided. */
-  var canRefund = showPrice && jobPaid(j)>0 && (typeof can!=='function' || can('refunds'));
+  var canRefund = showPrice && !hid && jobPaid(j)>0 && (typeof can!=='function' || can('refunds'));
   if(jobVoided(j)) return '<div class="notes small"><b>'+esc(voidedReceiptMsg(j))+'</b></div>'+pays+
     (canRefund?'<button class="btn sm ghost mt8" onclick="refundDialog(\''+j.id+'\')">Record refund…</button>':'');
-  return (showPrice?'<div class="bill-mini">'+line2('Total due', peso(b.gross),'tot')+line2('Paid', peso(b.paid))+line2('<b>Balance</b>','<b>'+peso(b.balance)+'</b>','tot')+'</div>':'')+
+  return (hid ? '<div class="bill-mini">'+(showPrice?line2('Total due', peso(b.gross),'tot'):'')+payTagLine(j)+'</div>'
+    : showPrice?'<div class="bill-mini">'+line2('Total due', peso(b.gross),'tot')+line2('Paid', peso(b.paid))+line2('<b>Balance</b>','<b>'+peso(b.balance)+'</b>','tot')+'</div>':'')+
     '<div class="grid2 mt8">'+
       field('Approved for release by (Supervisor)','<select onchange="setJobField(\''+j.id+'\',\'approvedReleaseBy\',this.value)">'+optionList(staffByRole('SV'),j.approvedReleaseBy,true)+'</select>')+
       field('Payment received by (Secretary)','<select onchange="setJobField(\''+j.id+'\',\'paymentReceivedBy\',this.value)">'+optionList(staffByRole('Secretary'),j.paymentReceivedBy,true)+'</select>')+
     '</div>'+
     pays+
-    ((paid||!showPrice)? '' : payButtonHTML(j))+
+    ((paid||!showPrice||hid)? '' : payButtonHTML(j))+
     (canRefund?'<button class="btn sm ghost mt8" onclick="refundDialog(\''+j.id+'\')">Record refund…</button>':'')+
     field('Last service odometer','<input id="relOdo" type="number" value="'+attr(j.lastServiceOdo||j.odometer||'')+'" placeholder="reading at release">','Recorded on release; updates the vehicle’s last service odometer.')+
     '<button class="btn primary full mt8" '+(paid?'':'disabled title="Balance must be fully paid"')+' onclick="releaseJob(\''+j.id+'\')">Release vehicle →</button>'+
     (paid?'':'<div class="muted small center">Balance must be fully paid to release'+
       (canReleaseOnCharge()?' — or release it on charge for a charge-account customer.':'.')+'</div>')+
-    ((!paid && showPrice && canReleaseOnCharge() && !jobVoided(j))?
+    ((!paid && showPrice && !hid && canReleaseOnCharge() && !jobVoided(j))?
       '<button class="btn sm ghost full mt8" onclick="releaseOnChargeDialog(\''+j.id+'\')">Release on charge (pay later)…</button>':'');
 }
 /* One line per payment (refunds are negative payments). Admins only get an Edit
@@ -4900,6 +4910,7 @@ function paymentLinesHTML(j){
    release. A balance still owed gets the Pay button (JO-0808: released with
    GCash still to record, and Pay was nowhere on the page). */
 function releasedPaymentsBlock(j){
+  if(payHidden()) return j && j.payTag && j.payTag!=='none' ? '<div class="bill-mini mt8">'+payTagLine(j)+'</div>' : '';
   if(!canSeeJobPrices()) return '';
   var b=runningBill(j), owe=b.balance>0.009 && !jobVoided(j);
   if(!(j.payments||[]).length && !owe) return '';
@@ -4924,7 +4935,7 @@ function jobTakesDeposit(j){
   return !!j && (j.stage==='Job Order' || j.stage==='Post Job Report') && !jobCancelled(j) && !j.companyCar;
 }
 function depositBlock(j){
-  if(!jobTakesDeposit(j) || !canSeeJobPrices()) return '';
+  if(!jobTakesDeposit(j) || !canSeeJobPrices() || payHidden()) return '';
   var dep=jobPaid(j), pays=(j.payments||[]).length;
   return '<div class="mt8"><div class="row gap" style="align-items:center"><b class="small">Deposits</b><span style="flex:1"></span>'+
       (pays?'<span class="small">'+peso(dep)+'</span>':'<span class="muted small">none yet</span>')+'</div>'+
@@ -5244,7 +5255,7 @@ function releaseBlockedErr(j){
   if(!j) return 'No job order';
   if(jobVoided(j)) return voidedReceiptMsg(j);
   if(j.companyCar && !j.companyClosed) return 'Close the company job first';
-  if(jobBalance(j)>0.001) return 'Balance must be fully paid';
+  if(payHidden() ? !paidByTag(j) : jobBalance(j)>0.001) return 'Balance must be fully paid';
   return '';
 }
 function releaseJob(id){
@@ -8507,6 +8518,12 @@ if (typeof module!=='undefined' && module.exports){
     applyContactOverlay:function(c,h){ return applyContactOverlay(c,h); }, portalPinRow:portalPinRow,
     setContactsForTest:function(map, on, loaded, snap){ CONTACTS=map||{}; _contactSyncOn=!!on; _contactsLoaded=!!loaded; _contactSnap=snap||{}; },
     getContactSnap:function(){ return _contactSnap; },
+    paymentsSeparated:paymentsSeparated, canSeePayments:canSeePayments, paymentsHidden:paymentsHidden, payStrip:payStrip,
+    payTagChip:payTagChip, payHoldPending:payHoldPending, applyPayOverlay:function(h){ return applyPayOverlay(h); }, payMerge:payMerge,
+    payDirty:payDirty, writePaymentsMerged:writePaymentsMerged, cloudPersistPayments:cloudPersistPayments, releaseBlockedErr:releaseBlockedErr,
+    jobPaymentBlock:jobPaymentBlock, releasedPaymentsBlock:releasedPaymentsBlock, depositBlock:depositBlock, intakeForm:intakeForm,
+    setPaymentsForTest:function(map, on, loaded, snap){ PAYMENTS=map||{}; _paySyncOn=!!on; _paysLoaded=!!loaded; _paySnap=snap||{}; },
+    getPaySnap:function(){ return _paySnap; }, canonJSON:canonJSON,
     orSeriesRows:orSeriesRows, joSeriesRows:joSeriesRows, seriesGaps:seriesGaps,
     docJoSeries:docJoSeries, docOrSeries:docOrSeries,
     jobVoided:jobVoided, jobCancelled:jobCancelled, jobLive:jobLive,
@@ -9032,10 +9049,11 @@ function startJobHistory(cut){
       if (snap.metadata.fromCache) return;                      // wait for the server
       first = false;
       _applyingRemote = true;
-      var cHeld = contactHoldPending('jobs');
+      var cHeld = contactHoldPending('jobs'), pHeld = payHoldPending();
       var held = applyRemoteSnapshot('jobs', jobsUnion());
       applyCostOverlay('jobs');
       applyContactOverlay('jobs', cHeld);
+      applyPayOverlay(pHeld);
       if (typeof billBaseline==='function') billBaseline();
       _applyingRemote = false;
       JOBS_FULL = true;
@@ -9067,9 +9085,11 @@ function onCollectionSnapshot(c, snap, merged){
   // Photos re-attach off the OLD S.jobs, so this must run before the merge.
   if (c==='jobs'){ attachJobPhotos(incoming, S.jobs); attachPmsPhotos(incoming, S.jobs); }
   var cHeld = contactHoldPending(c);                        // contacts typed here, not yet written
+  var pHeld = (c==='jobs') ? payHoldPending() : null;       // payments taken here, not yet written
   var held = applyRemoteSnapshot(c, incoming);
   applyCostOverlay(c);                                      // cost roles: costs back onto the fresh records
   applyContactOverlay(c, cHeld);                            // contact roles: phone/address back on
+  if (c==='jobs') applyPayOverlay(pHeld);                   // pay roles: payments back on
   if (c==='jobs' && typeof billBaseline==='function') billBaseline();   // another device's change is theirs to log
   _applyingRemote = false;
   // Anything held back is still owed to the server; make sure a write is queued
@@ -9159,6 +9179,7 @@ async function cloudPersist(){
       if(!cur[did]){ try { await bcol(c).doc(did).delete(); delete prev[did]; } catch(e){ fails++; console.error('del '+c+'/'+did, e); } }
     }
   }
+  fails += await cloudPersistPayments();        // job payments (Phase 2 step 4), after their jobs
   fails += await cloudPersistContacts(fresh);   // customer contacts (Phase 2 step 3), after their records
   await cloudPersistPhotos();     // job photos sync as their own docs in `jobphotos`
   await cloudPersistPmsPhotos();  // PMS inspection photos sync as their own docs in `pmsphotos`
@@ -9197,16 +9218,22 @@ function canonJSON(v){
   return '{'+Object.keys(v).filter(function(k){ return v[k]!==undefined; }).sort().map(function(k){ return JSON.stringify(k)+':'+canonJSON(v[k]); }).join(',')+'}';
 }
 function _payIdOf(p){ return (p && p.date) ? String(p.date) : canonJSON(p); }
+/* One key per payment, in list order. Two payments on the same date (e.g. two
+   cheques entered for one day) are told apart by their order: "date", "date#2". */
+function _payKeys(list){
+  var n={}; return (list||[]).map(function(p){ var k=_payIdOf(p); n[k]=(n[k]||0)+1; return n[k]>1 ? k+'#'+n[k] : k; });
+}
 function mergePayments(base, local, server){
   base=base||[]; local=local||[]; server=server||[];
-  var inBase={}; base.forEach(function(p){ inBase[_payIdOf(p)]=canonJSON(p); });
-  var locById={}; local.forEach(function(p){ locById[_payIdOf(p)]=p; });
+  var bk=_payKeys(base), lk=_payKeys(local), sk=_payKeys(server);
+  var inBase={}; base.forEach(function(p,i){ inBase[bk[i]]=canonJSON(p); });
+  var locById={}; local.forEach(function(p,i){ locById[lk[i]]=p; });
   var out=[], have={};
   /* The server's list first, in the server's order, so a non-admin's write
      only ever adds after what is already saved (firestore.rules
      paymentsAppendOnly). */
-  server.forEach(function(sp){
-    var k=_payIdOf(sp), lp=locById[k];
+  server.forEach(function(sp,i){
+    var k=sk[i], lp=locById[k];
     if (!lp){
       if (inBase[k]!==undefined && canonJSON(sp)===inBase[k]) return;   // removed here on purpose (admin)
       out.push(sp); have[k]=1; return;                                  // added or edited elsewhere: keep it
@@ -9214,7 +9241,7 @@ function mergePayments(base, local, server){
     // edited here (admin correction) → ours; untouched here → the server's
     out.push((inBase[k]!==undefined && canonJSON(lp)===inBase[k]) ? sp : lp); have[k]=1;
   });
-  local.forEach(function(lp){ var k=_payIdOf(lp); if (!have[k]){ out.push(lp); have[k]=1; } });   // new here: after
+  local.forEach(function(lp,i){ var k=lk[i]; if (!have[k]){ out.push(lp); have[k]=1; } });   // new here: after
   return out;
 }
 var JOB_MONEY_KEYS = ['orNumber','billedAt','orVoid','releasedAt'];
@@ -9284,12 +9311,15 @@ function writeJobMerged(id){
 function cloudJobDirty(id){
   if (!(typeof cloudOn==='function' && cloudOn() && typeof FB!=='undefined' && FB && FB.ready && FB.user)) return false;
   var j = jobById(id); if (!j) return false;
-  return (_cloudSnap.jobs||{})[id] !== JSON.stringify(cloudDocForm('jobs', j));
+  return (_cloudSnap.jobs||{})[id] !== JSON.stringify(cloudDocForm('jobs', j)) || payDirty(id);
 }
 function saveJobNow(id, ms){
   if (!cloudJobDirty(id)) return Promise.resolve(true);    // already on the server (or not a cloud build)
   var df = cloudDocForm('jobs', jobById(id));
-  var write = writeJobMerged(id).then(function(){ costNoteSent('jobs', df); return true; });
+  var jobW = ((_cloudSnap.jobs||{})[id] !== JSON.stringify(df))
+    ? writeJobMerged(id).then(function(){ costNoteSent('jobs', df); return true; }) : Promise.resolve(true);
+  // Separated payments (Phase 2 step 4): the payment is its own write; billing waits for both.
+  var write = jobW.then(function(){ return payDirty(id) ? writePaymentsMerged(id) : true; });
   var wait = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('no answer from the server — check the internet')); }, ms||15000); });
   return Promise.race([write, wait]);
 }
@@ -9467,6 +9497,7 @@ function cloudDocForm(c, rec){
     else if (c==='labor') r = costStripLabor(r);
   }
   if (contactsSeparated() && _own(CONTACT_PREFIX, c)) r = contactStrip(r);
+  if (c==='jobs' && paymentsSeparated()) r = payStrip(r);   // payments live in payments/{jobId} (Phase 2 step 4)
   return r;
 }
 
@@ -9584,6 +9615,132 @@ async function cloudPersistContacts(fresh){
         fails++; console.error('save contacts/'+key, e);
       }
     }
+  }
+  return fails;
+}
+
+/* ---- Phase 2 step 4: payments kept to money roles (2026-12-18, spec
+   docs/superpowers/specs/2026-12-18-payments.md). Once a branch is separated
+   (meta/shop.paymentsSeparated, set by sync/separate-payments.js), a job doc
+   carries no `payments`; they live in payments/{jobId}, which only admins and
+   roles with Final billing, Receivables, Refunds or Daily Close read
+   (firestore.rules payRead). Everyone else sees the job's payTag (server-set).
+   - Writing (pay roles): payments/{id} in its own transaction, merged with the
+     server's list exactly like a job's payments (mergePayments), so another
+     cashier's payment is never lost and a non-admin only ever appends.
+   - Reading (pay roles): one listener puts each list back on job.payments,
+     where every screen already reads it. A list changed here and not yet
+     written survives a fresh copy of the job arriving. */
+var PAYMENTS = {}, _paySnap = {}, _paySubs = [], _paySyncOn = false, _paysLoaded = false;
+function paymentsSeparated(){ return !!(typeof S!=='undefined' && S && S.shop && S.shop.paymentsSeparated===true); }
+function canSeePayments(){
+  if (typeof CURRENT_USER==='undefined' || !CURRENT_USER) return true;    // local / pre-auth
+  if (CURRENT_USER.isAdmin) return true;
+  return typeof can==='function' && (can('billing') || can('receivables') || can('refunds') || can('dailyclose'));
+}
+/* This person sees only the Paid / Partly paid / Unpaid tag. */
+function paymentsHidden(){ return paymentsSeparated() && !canSeePayments(); }
+var PAY_TAG_LABEL = { paid:'Paid', partial:'Partly paid', unpaid:'Unpaid' };
+function payTagChip(j){
+  var t = j && j.payTag; if (!PAY_TAG_LABEL[t]) return '';
+  return '<span class="chip'+(t==='paid'?' ok':t==='partial'?' gold':'')+'">'+PAY_TAG_LABEL[t]+'</span>';
+}
+function payStrip(rec){
+  if (!rec || !_own(rec,'payments')) return rec;
+  var copy = {}; for (var k in rec){ if (_own(rec,k) && k!=='payments') copy[k]=rec[k]; }
+  return copy;
+}
+function payJSON(list){ return canonJSON(list||[]); }
+function payKnown(id){ return _own(_paySnap,id) ? _paySnap[id] : payJSON([]); }
+/* Merge a list changed here with the server's. With no known base (this device
+   never saw the server's list) the server wins and only payments it lacks are
+   added: a local copy can never overwrite a correction made elsewhere. */
+function payMerge(id, local, server){
+  if (!_own(_paySnap,id)){
+    var have = {}, out = (server||[]).slice();
+    _payKeys(out).forEach(function(k){ have[k] = 1; });
+    var lk = _payKeys(local);
+    (local||[]).forEach(function(p,i){ var k=lk[i]; if (!have[k]){ out.push(p); have[k]=1; } });
+    return out;
+  }
+  var base = JSON.parse(_paySnap[id]);
+  return (payJSON(server)===payJSON(base)) ? local : mergePayments(base, local, server);
+}
+/* Jobs whose payments changed here and are not on the server yet: {id: list}. */
+function payHoldPending(){
+  var held = {};
+  if (!_paySyncOn) return held;
+  (S.jobs||[]).forEach(function(j){
+    if (!j || !j.id || !Array.isArray(j.payments)) return;
+    if (payJSON(j.payments) !== payKnown(j.id)) held[j.id] = JSON.parse(JSON.stringify(j.payments));
+  });
+  return held;
+}
+/* Put the server's lists (merged with anything held) back onto the jobs. */
+function applyPayOverlay(held){
+  if (!_paySyncOn) return;
+  (S.jobs||[]).forEach(function(j){
+    if (!j || !j.id) return;
+    var server = PAYMENTS[j.id] || [];
+    var h = held && held[j.id];
+    j.payments = h ? payMerge(j.id, h, server) : JSON.parse(JSON.stringify(server));
+  });
+}
+function stopPaySync(){ _paySubs.forEach(function(u){ try{u();}catch(e){} }); _paySubs=[]; _paySyncOn=false; _paysLoaded=false; }
+function startPaySync(){
+  if (_paySyncOn || !paymentsSeparated() || !canSeePayments()) return;
+  if (typeof firebase==='undefined' || (typeof dataLocal==='function' && dataLocal())) return;
+  _paySyncOn = true;
+  var u = bcol('payments').onSnapshot(function(snap){
+    if (snap.metadata.hasPendingWrites) return;
+    var held = payHoldPending();
+    snap.docChanges().forEach(function(ch){
+      var id = ch.doc.id;
+      if (ch.type==='removed'){ delete PAYMENTS[id]; delete _paySnap[id]; }
+      else { var list = (ch.doc.data()||{}).payments || []; PAYMENTS[id] = list; _paySnap[id] = payJSON(list); }
+    });
+    _paysLoaded = true;
+    applyPayOverlay(held);
+    if (typeof billBaseline==='function') billBaseline();
+    if (Object.keys(held).length && typeof persist==='function') persist();
+    if (!modalOpen()) render();
+  }, function(err){ console.error('payments listener', err); _paySyncOn = false; });
+  _paySubs.push(u);
+}
+function payDirty(id){
+  if (!paymentsSeparated() || !canSeePayments()) return false;
+  var j = jobById(id); if (!j || !Array.isArray(j.payments)) return false;
+  return payJSON(j.payments) !== payKnown(id);
+}
+/* Write one job's payments, merged with the server's copy (never drops a
+   payment saved elsewhere). Resolves once the server holds them. */
+function writePaymentsMerged(id){
+  var j = jobById(id); if (!j) return Promise.resolve(false);
+  var local = JSON.parse(JSON.stringify(j.payments||[]));
+  var ref = bcol('payments').doc(id), merged = local;
+  return FB.db.runTransaction(function(t){
+    return t.get(ref).then(function(doc){
+      var server = doc.exists ? ((doc.data()||{}).payments || []) : [];
+      merged = payMerge(id, local, server);
+      if (doc.exists && payJSON(merged)===payJSON(server)) return;      // nothing new to write
+      t.set(ref, plain({ jobId:id, payments:merged, updatedAt:new Date().toISOString() }));
+    });
+  }).then(function(){
+    PAYMENTS[id] = merged; _paySnap[id] = payJSON(merged);
+    if (payJSON(j.payments) !== payJSON(merged)){
+      j.payments = JSON.parse(JSON.stringify(merged));
+      if (typeof render==='function' && !(typeof modalOpen==='function' && modalOpen())) render();
+    }
+    return true;
+  });
+}
+async function cloudPersistPayments(){
+  if (!paymentsSeparated() || !canSeePayments()) return 0;
+  var fails = 0, jobs = S.jobs||[];
+  for (var i=0;i<jobs.length;i++){
+    var j = jobs[i]; if (!j || !j.id || !payDirty(j.id)) continue;
+    try { await writePaymentsMerged(j.id); }
+    catch(e){ fails++; console.error('save payments/'+j.id, e); }
   }
   return fails;
 }
@@ -9728,6 +9885,7 @@ function applyRemoteSnapshot(c, incoming){
 function cloudSubscribe(){
   startCostSync();                  // cost roles in a separated branch (Option B)
   startContactSync();               // contact roles in a separated branch (Phase 2 step 3)
+  startPaySync();                   // pay roles in a separated branch (Phase 2 step 4)
   // Photos are NOT globally subscribed anymore (that read every photo doc on the
   // initial snapshot). Instead the currently-open job's photos are watched live by
   // watchJobPhotos(), reading only that one job's photo docs.
@@ -9741,8 +9899,13 @@ function cloudSubscribe(){
   // two documents we care about instead of the whole collection.
   var umShop = bcol('meta').doc('shop').onSnapshot(function(d){
     if (d.metadata.hasPendingWrites || !d.exists) return;
-    var wasSep = costsSeparated(), wasCSep = contactsSeparated();
+    var wasSep = costsSeparated(), wasCSep = contactsSeparated(), wasPSep = paymentsSeparated();
     S.shop = Object.assign(S.shop||{}, d.data()); _metaSnap.shop = JSON.stringify(S.shop);
+    // Payments (Phase 2 step 4): start clean on the new layout.
+    if (!wasPSep && paymentsSeparated() && typeof location!=='undefined'){
+      if (typeof toast==='function') toast('Updating how payments are stored — reloading…');
+      setTimeout(function(){ location.reload(); }, 1500); return;
+    }
     // Same for customer contacts (Phase 2 step 3): start clean on the new layout.
     if (!wasCSep && contactsSeparated() && typeof location!=='undefined'){
       if (typeof toast==='function') toast('Updating how customer details are stored — reloading…');
@@ -13080,10 +13243,10 @@ function trackBillChanges(){
     var g=jobGross(j), was=_billSeen[j.id];
     _billSeen[j.id]=g;
     if(was===undefined || Math.abs(g-was) < 0.005) return;   // first sighting, or unchanged
-    var paid=jobPaid(j);
+    var paid=(typeof paymentsHidden==='function' && paymentsHidden()) ? null : jobPaid(j);   // tag-only roles don't know it
     j.billLog=j.billLog||[];
     j.billLog.push({ at:new Date().toISOString(), by:(me&&me.uid)||'', byName:(me&&(me.name||me.username||me.email))||'',
-      from:round2(was), to:round2(g), paid:round2(paid), discount:discountAmount(j) });
+      from:round2(was), to:round2(g), paid:(paid===null?null:round2(paid)), discount:discountAmount(j) });
     if(typeof document!=='undefined' && typeof toast==='function')
       toast(j.no+': bill changed to '+peso(g)+' — '+peso(paid)+' was already collected', 'err');
   });
@@ -14523,6 +14686,10 @@ var RELEASE_TEXT = {
 /* Payment status as of printing. */
 function _releasePayLine(T, j){
   if (typeof jobVoided==='function' && jobVoided(j)) return T.voided;
+  if (typeof paymentsHidden==='function' && paymentsHidden()){        // tag-only roles (Phase 2 step 4): no amount
+    if (j.payTag==='paid' || j.payTag==='none') return T.paid;
+    return j.charge ? T.onCharge('—') : T.owing('—');
+  }
   var bal=(typeof jobBalance==='function') ? jobBalance(j) : 0;
   if (bal<=0.001) return T.paid;
   return j.charge ? T.onCharge(peso(bal)) : T.owing(peso(bal));
@@ -14700,7 +14867,7 @@ FORM_DEFS.promissory = {
   who:'customer', billedOnly:true,
   fields:[
     _fdCustomer('Customer promising to pay'),
-    { key:'amount', type:'number', label:'Amount (₱)', req:true, def:function(j){ var b=(typeof jobBalance==='function')?jobBalance(j):0; return b>0?b:''; } },
+    { key:'amount', type:'number', label:'Amount (₱)', req:true, def:function(j){ if (typeof paymentsHidden==='function' && paymentsHidden()) return ''; var b=(typeof jobBalance==='function')?jobBalance(j):0; return b>0?b:''; } },
     { key:'due', type:'date', label:'Pay on or before', req:true },
     { key:'terms', type:'textarea', label:'Terms (optional)', hint:'e.g. two payments: ₱5,000 on Nov 15 and the rest on Nov 30',
       def:function(j){ return (j.charge&&j.charge.reason)||''; } },
