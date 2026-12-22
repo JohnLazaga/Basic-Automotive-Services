@@ -736,6 +736,12 @@ html::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .hud-mine .hud-note{border-bottom:1px solid var(--hair)}
 .hud-note input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;padding:0}
 .hud-note .hud-nt{flex:0 1 auto}
+
+/* Flash what needs filling (flashNeed, part2) */
+@keyframes needFlash{0%,100%{box-shadow:0 0 0 0 rgba(242,23,23,0);outline-color:rgba(242,23,23,0)}50%{box-shadow:0 0 0 7px rgba(242,23,23,.45);outline-color:#F21717}}
+.need-flash{outline:3px solid rgba(242,23,23,0);outline-offset:2px;border-radius:10px;animation:needFlash .7s ease-in-out 5}
+.fld.need-flash{padding:4px;margin:-4px}
+@media (prefers-reduced-motion:reduce){.need-flash{animation:none;outline-color:#F21717}}
 </style>
 </head>
 <body>
@@ -815,7 +821,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-19 · 33941cb';
+var APP_VERSION = 'v1.3.0 · 2026-12-21 · 0f86e4e';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -1580,14 +1586,21 @@ var VIEWS_OK_WITHOUT_HISTORY = { board:1, appointments:1, estimates:1, estimate:
 function historyOkFor(view, arg){
   if (typeof jobsHistoryReady!=='function' || jobsHistoryReady()) return true;
   if (view==='job') return !!jobById(arg);
+  if (view==='jobs' && typeof jobsLightWaiting==='function' && jobsLightWaiting()) return true;   // list says what it holds
   return !!VIEWS_OK_WITHOUT_HISTORY[view];
 }
 /* For actions that rewrite or list every job (comeback picker, plate rename). */
 function requireHistory(){
   if (historyOkFor('')) return true;
+  if (typeof jobsLightWaiting==='function' && jobsLightWaiting()){ loadJobHistoryNow(); toast('Loading older job orders — try again in a moment.'); return false; }
   toast('Older job orders are still loading — try again in a moment.','err'); return false;
 }
 function historyWaitHTML(){
+  if (typeof jobsLightWaiting==='function' && jobsLightWaiting())
+    return '<div class="page"><div class="card center" style="padding:32px"><h2>Older job orders not loaded</h2>'+
+      '<p class="muted">To save memory, this tablet loads only open job orders and the last '+JOB_RECENT_DAYS+' days. '+
+      'This screen needs the older ones too.</p>'+
+      '<button class="btn primary" onclick="loadJobHistoryNow()">Load older job orders</button></div></div>';
   var err = (typeof JOBS_HIST_ERR!=='undefined') && JOBS_HIST_ERR;
   return '<div class="page"><div class="card center" style="padding:32px">'+
     (err ? '<h2>Couldn’t load older job orders</h2><p class="muted">'+esc(err)+'</p>'+
@@ -1931,8 +1944,49 @@ function updateTopbar(){
 }
 
 /* ---- Toast ---------------------------------------------------------------- */
+/* ---- Flash what needs filling (John, 2026-12-21) ----------------------------
+   "Every time a field needs to be filled, make a flashing animation on the field
+   so the user can easily find it." flashNeed(el): scroll to it, pulse it red a
+   few times, put the cursor in it. Every red error toast also looks for what it
+   names (flashForError): a section marked data-need (NEED_RULES), else the form
+   field on screen whose label the message mentions. Nothing found = no flash. */
+var NEED_RULES = [
+  [/after-service notes/i, '[data-need="afterservice"]'],
+  [/Post Job Report first/i, '[data-need="pjr"]']
+];
+function flashNeed(el){
+  if (!el || typeof document==='undefined') return false;
+  var box = (el.closest && el.closest('.fld')) || el;
+  box.classList.remove('need-flash'); void box.offsetWidth;          // restart the animation
+  box.classList.add('need-flash');
+  try { box.scrollIntoView({ block:'center', behavior:'smooth' }); } catch(e){}
+  var inp = (box.matches && box.matches('input,select,textarea')) ? box : (box.querySelector && box.querySelector('input:not([type=hidden]),select,textarea'));
+  if (inp) { try { inp.focus({ preventScroll:true }); } catch(e){} }
+  setTimeout(function(){ box.classList.remove('need-flash'); }, 4200);
+  return true;
+}
+function _needNorm(t){ return String(t||'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim(); }
+/* The element a "fill this in first" message points at, or null. */
+function needTargetFor(msg){
+  if (typeof document==='undefined' || !msg) return null;
+  var scope = document.querySelector('.modal-back .modal, .modal') || document;
+  for (var i=0;i<NEED_RULES.length;i++){
+    if (NEED_RULES[i][0].test(msg)){ var hit = scope.querySelector(NEED_RULES[i][1]) || document.querySelector(NEED_RULES[i][1]); if (hit) return hit; }
+  }
+  var m = ' '+_needNorm(msg)+' ', best=null, bestLen=0;
+  var flds = scope.querySelectorAll ? scope.querySelectorAll('.fld') : [];
+  for (var k=0;k<flds.length;k++){
+    var lab = flds[k].querySelector('.fld-l'); if (!lab) continue;
+    var l = _needNorm(lab.textContent).replace(/ required$/,'');
+    if (l.length < 4 || !flds[k].offsetParent) continue;                 // too short to trust, or hidden
+    if (m.indexOf(' '+l+' ')>=0 && l.length>bestLen){ best=flds[k]; bestLen=l.length; }
+  }
+  return best;
+}
+function flashForError(msg){ var el = needTargetFor(msg); return el ? flashNeed(el) : false; }
 function toast(msg, kind){
   if (typeof document==='undefined') return;
+  if (kind==='err') setTimeout(function(){ try { flashForError(msg); } catch(e){} }, 40);
   var t = document.createElement('div');
   t.className = 'toast' + (kind ? ' '+kind : '');
   t.textContent = msg;
@@ -2944,7 +2998,7 @@ function highlightMissing(map, missing){
       el.addEventListener('input',clear); el.addEventListener('change',clear);
       if(!first) first=el;
     });
-    if(first){ try{ first.focus(); first.scrollIntoView({block:'center'}); }catch(e){} }
+    if(first){ if(typeof flashNeed==='function') flashNeed(first); else { try{ first.focus(); first.scrollIntoView({block:'center'}); }catch(e){} } }
   }, 30);
 }
 function openIntake(draft){
@@ -3111,9 +3165,16 @@ VIEWS.jobs = function(){
   var search='<input class="searchbox" id="jobsSearch" value="'+attr(JOB_Q)+'" oninput="jobsSearch(this.value)" placeholder="Search JO# / FB# / plate / owner / contact / vehicle…" autocomplete="off">';
   return '<div class="page"><div class="page-head"><h1>Job Orders</h1><div class="row gap wrap">'+search+
     '<button class="btn primary" onclick="openIntake()">＋ New Ingress</button></div></div>'+
+    jobsLightNote()+
     '<div id="jobsBody">'+jobsBodyHTML()+'</div>'+
   '</div>';
 };
+/* Light load (tablets): the list holds open jobs and the last JOB_RECENT_DAYS only. */
+function jobsLightNote(){
+  if (typeof jobsLightWaiting!=='function' || !jobsLightWaiting()) return '';
+  return '<div class="notes small mb8">Showing open job orders and the last '+JOB_RECENT_DAYS+' days (this tablet saves memory). '+
+    '<button class="btn xs ghost" onclick="loadJobHistoryNow()">Load older job orders</button></div>';
+}
 
 /* ---- Job detail ----------------------------------------------------------- */
 function stageStep(job){
@@ -4495,7 +4556,7 @@ function jobStagePanel(j,b){
     var canPost = j.status==='C3';
     html+='<p class="muted small">Advance to <b>Post Job Report</b> once status is <b>C3 (Release cleared)</b>. This deducts consumed parts from inventory and reveals prices on the printout.</p>'+
       (canPost? '<div class="grid2">'+field('Approved for release by (Supervisor)','<select id="apvRel">'+optionList(staffByRole('SV'),j.approvedReleaseBy,false)+'</select>')+'</div>'+
-        '<button class="btn primary full" onclick="advancePostJob(\''+j.id+'\')">Create Post Job Report →</button>'
+        '<button class="btn primary full" data-need="pjr" onclick="advancePostJob(\''+j.id+'\')">Create Post Job Report →</button>'
         : '<div class="lock">🔒 Locked until C3. Current: '+statusBadge(j.status)+'</div>'+
           '<button class="btn sm full" onclick="quickC3(\''+j.id+'\')">Mark C3 (Release cleared)</button>');
     html+=depositBlock(j);
@@ -4539,7 +4600,7 @@ function afterServiceBlock(j){
     : '<div class="lock">🔒 Final Billing is locked until the after-service notes are filled out by the '+
         esc(AFTER_SERVICE_ROLE_TEXT)+'.</div>'+
       (mayWrite?'':'<div class="muted small">Your role cannot write these notes — ask the '+esc(AFTER_SERVICE_ROLE_TEXT)+'.</div>');
-  return '<div class="asblock"><div class="card-head"><h3>After-service notes</h3>'+btn+'</div>'+body+'</div>';
+  return '<div class="asblock" data-need="afterservice"><div class="card-head"><h3>After-service notes</h3>'+btn+'</div>'+body+'</div>';
 }
 var _asCtx=null, _asThinWarned=null;
 function editAfterService(id){
@@ -8150,8 +8211,25 @@ function customerStatusText(j){
 function jobInShopNow(j){
   return j.stage!=='Released' && !jobCancelled(j) && !jobVoided(j);
 }
+var _portalExtraJobs = null;   // light load: this car's older jobs, fetched just for one publish
 function portalVehicleJobs(v){
-  return S.jobs.filter(function(j){return j.vehicleId===v.id||(j.plate||'').toUpperCase()===(v.plate||'').toUpperCase();});
+  var match=function(j){return j.vehicleId===v.id||(j.plate||'').toUpperCase()===(v.plate||'').toUpperCase();};
+  var mine=S.jobs.filter(match);
+  if(_portalExtraJobs){ var have={}; mine.forEach(function(j){ have[j.id]=1; });
+    _portalExtraJobs.forEach(function(j){ if(!have[j.id] && match(j)){ mine.push(j); have[j.id]=1; } }); }
+  return mine;
+}
+/* Light load (tablets, part11 lightDevice): the older jobs are not in memory, so
+   read just this car's jobs from the server, then publish its full history. */
+function publishPortalLight(vehicleId){
+  var v=vehicleById(vehicleId); if(!v) return;
+  var qs=[bcol('jobs').where('vehicleId','==',v.id)];
+  if(v.plate){ qs.push(bcol('jobs').where('plate','==',v.plate)); if(v.plate.toUpperCase()!==v.plate) qs.push(bcol('jobs').where('plate','==',v.plate.toUpperCase())); }
+  Promise.all(qs.map(function(q){ return q.get(); })).then(function(snaps){
+    var byId={}; snaps.forEach(function(sn){ sn.docs.forEach(function(d){ byId[d.id]=d.data(); }); });
+    _portalExtraJobs=Object.keys(byId).map(function(k){ return byId[k]; });
+    try { publishPortalDocNow(vehicleId); } finally { _portalExtraJobs=null; }
+  }).catch(function(e){ console.error('portal light publish', e); _portalQueue[vehicleId]=true; });
 }
 /* This list is public: add a field here only if a stranger may read it. */
 function portalLiveJobs(v){
@@ -8397,8 +8475,14 @@ function publishPortalDoc(vehicleId){
   if(typeof cloudOn!=='function' || !cloudOn()) return;
   if(typeof FB==='undefined' || !FB || !FB.ready || !FB.db || !FB.user) return;
   // Older job orders still loading: publishing now would cut them from the
-  // customer's history. Queued; part11 sends it once they are in.
+  // customer's history. Queued; part11 sends it once they are in. A tablet that
+  // does not load them at all (light load) reads just this car's jobs instead.
+  if(typeof jobsLightWaiting==='function' && jobsLightWaiting()){ publishPortalLight(vehicleId); return; }
   if(typeof jobsHistoryReady==='function' && !jobsHistoryReady()){ _portalQueue[vehicleId]=true; return; }
+  publishPortalDocNow(vehicleId);
+}
+function publishPortalDocNow(vehicleId){
+  var v=vehicleById(vehicleId); if(!v) return;
   try {
     var pdata = portalDataForVehicle(v);
     // 2026-12-18: the snapshot carries no customer phone (anyone with the QR
@@ -8522,7 +8606,7 @@ if (typeof module!=='undefined' && module.exports){
     payTagChip:payTagChip, payHoldPending:payHoldPending, applyPayOverlay:function(h){ return applyPayOverlay(h); }, payMerge:payMerge,
     payDirty:payDirty, writePaymentsMerged:writePaymentsMerged, cloudPersistPayments:cloudPersistPayments, releaseBlockedErr:releaseBlockedErr,
     jobPaymentBlock:jobPaymentBlock, releasedPaymentsBlock:releasedPaymentsBlock, depositBlock:depositBlock, intakeForm:intakeForm,
-    setPaymentsForTest:function(map, on, loaded, snap){ PAYMENTS=map||{}; _paySyncOn=!!on; _paysLoaded=!!loaded; _paySnap=snap||{}; },
+    cloudListenCollections:cloudListenCollections, loadJobHistoryNow:loadJobHistoryNow, jobsLightWaiting:jobsLightWaiting, lightDevice:lightDevice, historyOkFor:historyOkFor, historyWaitHTML:historyWaitHTML, requireHistory:requireHistory, publishPortalDoc:publishPortalDoc, portalVehicleJobs:portalVehicleJobs, jobsHistoryReady:jobsHistoryReady, getState:function(){ return S; }, jobsLightNote:jobsLightNote, setPaymentsForTest:function(map, on, loaded, snap){ PAYMENTS=map||{}; _paySyncOn=!!on; _paysLoaded=!!loaded; _paySnap=snap||{}; },
     getPaySnap:function(){ return _paySnap; }, canonJSON:canonJSON,
     orSeriesRows:orSeriesRows, joSeriesRows:joSeriesRows, seriesGaps:seriesGaps,
     docJoSeries:docJoSeries, docOrSeries:docOrSeries,
@@ -8961,6 +9045,29 @@ var JOBS_HIST_ERR = null;      // why the old jobs could not be loaded, if they 
 var _jobParts = {};            // query key -> { id: { d:doc, seq:n } }
 var _jobSeq = 0;
 function jobsHistoryReady(){ return JOBS_FULL; }
+/* LIGHT LOAD (Fairview iPad, 2026-12-21: Safari "A problem repeatedly occurred",
+   the page ran out of memory). On a tablet or phone the old jobs (billed before
+   the cut-off) are NOT loaded at startup: only open jobs and the last
+   JOB_RECENT_DAYS. A screen that needs the whole history shows "Load older job
+   orders" (historyWaitHTML) and loads them only when asked. Computers load
+   everything as before. localStorage basic.jobsLoad = 'full' | 'light' overrides. */
+var JOBS_LIGHT = false;          // this load skipped the old jobs
+var _histStarted = false, _histCut = '';
+function lightDevice(){
+  try{ var o = localStorage.getItem('basic.jobsLoad'); if (o==='full') return false; if (o==='light') return true; }catch(e){}
+  if (typeof navigator==='undefined') return false;
+  var ua = String(navigator.userAgent||'');
+  if (/iPad|iPhone|iPod|Android|Mobile/i.test(ua)) return true;
+  return navigator.platform==='MacIntel' && Number(navigator.maxTouchPoints)>1;   // iPadOS asks for the desktop site
+}
+function jobsLightWaiting(){ return JOBS_LIGHT && !_histStarted && !JOBS_FULL; }
+/* Load the older job orders now (a light device, on request). */
+function loadJobHistoryNow(){
+  if (_histStarted || JOBS_FULL) return;
+  _histStarted = true; JOBS_HIST_ERR = null;
+  startJobHistory(_histCut || jobCutoffISO());
+  if (typeof render==='function' && !modalOpen()) render();
+}
 /* Keep one query's slice current from its docChanges (also for snapshots we do
    not apply, so the slice never misses a change). */
 function trackJobSlice(key, snap){
@@ -8983,6 +9090,7 @@ function jobCutoffISO(){ return new Date(Date.now() - JOB_RECENT_DAYS*86400000).
 function cloudListenCollections(st){
   _jobParts = {}; JOBS_FULL = false; JOBS_HIST_ERR = null;
   var cut = jobCutoffISO();
+  _histCut = cut; _histStarted = false; JOBS_LIGHT = lightDevice();
   // can() reads the role matrix from S.shop: use THIS branch's saved matrix
   // (just read from the server), not the defaults of a not-yet-loaded state —
   // otherwise e.g. a Parts Salesman whose branch switched off "Parts / Labor /
@@ -9007,7 +9115,7 @@ function cloudListenCollections(st){
         st.jobs = jobsUnion();
         S = st; ensureStateShape(); rememberSnap();
         resolve();
-        setTimeout(function(){ startJobHistory(cut); }, 0);   // after the first screen is drawn
+        if (!JOBS_LIGHT) setTimeout(function(){ _histStarted = true; startJobHistory(cut); }, 0);   // after the first screen is drawn
       }
     }
     sources.forEach(function(src){
