@@ -821,7 +821,7 @@ var BRANCH = {"id":"sudipen","slug":"sudipen","name":"Basic by JMSI — Sudipen"
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-23 · 27d03f6';
+var APP_VERSION = 'v1.3.0 · 2026-12-21 · 0f86e4e';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -8606,7 +8606,7 @@ if (typeof module!=='undefined' && module.exports){
     payTagChip:payTagChip, payHoldPending:payHoldPending, applyPayOverlay:function(h){ return applyPayOverlay(h); }, payMerge:payMerge,
     payDirty:payDirty, writePaymentsMerged:writePaymentsMerged, cloudPersistPayments:cloudPersistPayments, releaseBlockedErr:releaseBlockedErr,
     jobPaymentBlock:jobPaymentBlock, releasedPaymentsBlock:releasedPaymentsBlock, depositBlock:depositBlock, intakeForm:intakeForm,
-    cloudListenCollections:cloudListenCollections, loadJobHistoryNow:loadJobHistoryNow, jobsLightWaiting:jobsLightWaiting, lightDevice:lightDevice, historyOkFor:historyOkFor, historyWaitHTML:historyWaitHTML, requireHistory:requireHistory, publishPortalDoc:publishPortalDoc, portalVehicleJobs:portalVehicleJobs, jobsHistoryReady:jobsHistoryReady, getState:function(){ return S; }, jobsLightNote:jobsLightNote, loginMissMsg:loginMissMsg, lockedLoginMsg:lockedLoginMsg, setPaymentsForTest:function(map, on, loaded, snap){ PAYMENTS=map||{}; _paySyncOn=!!on; _paysLoaded=!!loaded; _paySnap=snap||{}; },
+    cloudListenCollections:cloudListenCollections, loadJobHistoryNow:loadJobHistoryNow, jobsLightWaiting:jobsLightWaiting, lightDevice:lightDevice, historyOkFor:historyOkFor, historyWaitHTML:historyWaitHTML, requireHistory:requireHistory, publishPortalDoc:publishPortalDoc, portalVehicleJobs:portalVehicleJobs, jobsHistoryReady:jobsHistoryReady, getState:function(){ return S; }, jobsLightNote:jobsLightNote, setPaymentsForTest:function(map, on, loaded, snap){ PAYMENTS=map||{}; _paySyncOn=!!on; _paysLoaded=!!loaded; _paySnap=snap||{}; },
     getPaySnap:function(){ return _paySnap; }, canonJSON:canonJSON,
     orSeriesRows:orSeriesRows, joSeriesRows:joSeriesRows, seriesGaps:seriesGaps,
     docJoSeries:docJoSeries, docOrSeries:docOrSeries,
@@ -10378,51 +10378,9 @@ function doLogin(){
   if(!id||!pw){ renderLogin('Enter your username and password.','err'); return; }
   var email = (typeof loginIdToEmail==='function') ? loginIdToEmail(id) : id;  // username -> synthetic email; owner email kept as-is
   var btn=document.querySelector('.lg-btn'); if(btn){ btn.textContent='Signing in…'; btn.disabled=true; }
-  /* Janice's sign-in (login-guard.js, 2026-12-23): ask whether this login is
-     locked first; count each wrong password; 5 in 15 minutes lock it for 15
-     minutes. If the check itself can't run (network), sign-in goes on. */
-  loginGuardCall('loginCheck', { email:email }).then(function(chk){
-    if (chk && chk.locked){ renderLogin(lockedLoginMsg(chk.until), 'err'); return; }
-    return FB.auth.signInWithEmailAndPassword(email, pw).then(function(){
-      loginGuardCall('loginOk', {});
-    });
-  }).catch(function(e){
-    var c=(e&&e.code)||'';
-    var miss = /wrong-password|invalid-credential|invalid-login|user-not-found|user-disabled/.test(c);
-    if (!miss){ renderLogin(friendlyAuthError(e), 'err'); return; }
-    var call = /user-disabled/.test(c) ? loginGuardCall('loginCheck', { email:email }) : loginGuardCall('loginMiss', { email:email, branchId:branchId() });
-    call.then(function(r){
-      /* A lock that just ran out: loginCheck switched the account back on — try once more. */
-      if (/user-disabled/.test(c) && r && r.ok && !doLogin._retried){
-        doLogin._retried=true;
-        return FB.auth.signInWithEmailAndPassword(email, pw).then(function(){ doLogin._retried=false; loginGuardCall('loginOk', {}); })
-          .catch(function(){ doLogin._retried=false; renderLogin(loginMissMsg(r, c), 'err'); });
-      }
-      renderLogin(loginMissMsg(r, c), 'err');
-    });
+  FB.auth.signInWithEmailAndPassword(email, pw).catch(function(e){
+    renderLogin(friendlyAuthError(e), 'err');
   });
-}
-/* Callables for the sign-in lock. Never throws: a failed call resolves null. */
-function loginGuardCall(name, data){
-  try{
-    if (typeof firebase==='undefined' || !firebase.functions) return Promise.resolve(null);
-    return firebase.functions().httpsCallable(name)(data||{}).then(function(r){ return (r&&r.data)||null; }, function(){ return null; });
-  }catch(e){ return Promise.resolve(null); }
-}
-function _lockTime(until){
-  var d=new Date(Number(until)||0); if(!until||isNaN(d)) return '';
-  try{ return d.toLocaleTimeString('en-PH',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Manila'}); }catch(e){ return ''; }
-}
-/* Janice's messages, word for word (src/db.js), "Staff" → "Accounts & Roles". */
-function lockedLoginMsg(until){
-  var t=_lockTime(until);
-  return 'This login is locked after 5 wrong passwords'+(t?' until '+t:' for 15 minutes')+'. Ask an admin to unlock it on Accounts & Roles.';
-}
-function loginMissMsg(r, code){
-  if (r && r.locked) return lockedLoginMsg(r.until);
-  if (/user-disabled/.test(code||'')) return 'This account is turned off. Ask an admin.';
-  var left = r && Number(r.left);
-  return 'Wrong username or password.'+(left>0 && left<=2 ? ' '+left+' '+(left===1?'try':'tries')+' left before this login is locked for 15 minutes.' : '');
 }
 function doLogout(){
   confirmModal('Sign out?','You will need to sign in again to use the app.', function(){
@@ -10443,7 +10401,7 @@ function friendlyAuthError(e){
   if(c.indexOf('wrong-password')>=0||c.indexOf('invalid-credential')>=0) return 'Incorrect username or password.';
   if(c.indexOf('user-not-found')>=0) return 'No account found for that username.';
   if(c.indexOf('invalid-email')>=0) return 'That username looks invalid.';
-  if(c.indexOf('too-many-requests')>=0) return 'Too many tries from this connection. Wait a few minutes and try again, or ask an admin to reset your password on Accounts & Roles.';
+  if(c.indexOf('too-many-requests')>=0) return 'Too many attempts. Please wait a moment and try again.';
   if(c.indexOf('network')>=0) return 'Network error — check your internet connection.';
   return (e&&e.message)||'Sign-in failed.';
 }
@@ -10629,38 +10587,12 @@ function loadAccounts(){
     if (ROUTE.view==='accounts') render();
   }).catch(function(e){ _accountsLoading=false; console.error('loadAccounts', e); ACCOUNTS=[]; if(ROUTE.view==='accounts') render(); });
 }
-function refreshAccounts(){ ACCOUNTS=null; LOGIN_LOCKS=null; loadAccounts(); }
-/* Sign-in locks (login-guard.js, copied from Janice 0706): who is locked now. */
-var LOGIN_LOCKS = null;
-function loadLoginLocks(){
-  if (typeof dataLocal==='function' && dataLocal()){ LOGIN_LOCKS=[]; return; }
-  if (typeof firebase==='undefined' || !firebase.functions){ LOGIN_LOCKS=[]; return; }
-  LOGIN_LOCKS=[];
-  firebase.functions().httpsCallable('loginLocks')({ branchId: branchId() }).then(function(r){
-    LOGIN_LOCKS=(r&&r.data&&r.data.locks)||[]; if(ROUTE.view==='accounts' && !modalOpen()) render();
-  }).catch(function(){ LOGIN_LOCKS=[]; });
-}
-function loginLockOf(uid){ return (LOGIN_LOCKS||[]).find(function(l){ return l.uid===uid && Number(l.until)>Date.now(); }) || null; }
-function unlockLogin(uid){
-  if(!isAdminUser()){ toast('Admins only','err'); return; }
-  firebase.functions().httpsCallable('loginUnlock')({ branchId: branchId(), targetUid: uid }).then(function(){
-    toast('Login unlocked'); LOGIN_LOCKS=(LOGIN_LOCKS||[]).filter(function(l){ return l.uid!==uid; }); render();
-  }).catch(function(e){ toast((e&&e.message)||'Could not unlock','err'); });
-}
-function loginLocksBanner(){
-  var now=Date.now(), L=(LOGIN_LOCKS||[]).filter(function(l){ return Number(l.until)>now; });
-  if(!L.length) return '';
-  return '<div class="notes" style="border-color:#F21717"><b style="color:#B91C1C">Locked after 5 wrong passwords:</b> '+
-    L.map(function(l){ var u=(ACCOUNTS||[]).find(function(x){return x.uid===l.uid;})||{};
-      return '<span style="white-space:nowrap;margin-right:10px"><b>'+esc(u.name||u.username||l.uid)+'</b> until '+esc(_lockTime(l.until))+
-        ' <button class="btn xs" onclick="unlockLogin(\''+l.uid+'\')">Unlock</button></span>'; }).join('')+'</div>';
-}
+function refreshAccounts(){ ACCOUNTS=null; loadAccounts(); }
 
 /* trigger the accounts fetch when that view is shown */
 var _arPrevRBAC = (typeof afterRender==='function') ? afterRender : function(){};
 afterRender = function(){
   _arPrevRBAC();
-  if (ROUTE.view==='accounts' && LOGIN_LOCKS===null && isAdminUser() && typeof cloudOn==='function' && cloudOn() && FB && FB.ready) loadLoginLocks();
   if (ROUTE.view==='accounts' && ACCOUNTS===null && (((typeof dataLocal==='function')&&dataLocal()) || (typeof cloudOn==='function' && cloudOn() && FB && FB.ready))){ loadAccounts(); }
 };
 
@@ -10732,14 +10664,14 @@ function passwordDialog(uid){
   var u=(ACCOUNTS||[]).find(function(x){return x.uid===uid;}); if(!u) return;
   var cloud = !(typeof dataLocal==='function' && dataLocal());
   openModal('Set a password — '+esc(u.name||u.username||u.email),
-    (cloud ? '<p class="muted small">Type the new password (at least 6 characters) and give it to them. Their old password stops working right away, and a sign-in lock is lifted. Nothing is stored.</p>'
+    (cloud ? '<p class="muted small">To set a <b>specific</b> password, type the worker’s <b>current</b> one first (Firebase requires it to change it). Don’t know it? Use <b>🎲 Reset</b> instead — it makes a random one with no current password needed, and stores nothing.</p>'
            /* type=text on purpose so the admin can SEE what they are typing and
               read back a generated one. That opts these fields INTO the app-wide
               uppercase transform, which silently rewrote the password before it
               reached Firebase — a correct current password was rejected, and a
               new one was set in caps without anyone being told. Passwords are
               case-sensitive, so they must be exempt. */
-           + ''
+           + field('Current password','<input id="pwCur" type="text" placeholder="type the current password" autocomplete="off" autocapitalize="off" data-no-upper>')
            : '')+
     field('New password','<input id="pwNew" type="text" placeholder="new password (min 6 characters)" autocomplete="off" autocapitalize="off" data-no-upper><button type="button" class="btn xs ghost" style="margin-top:6px" onclick="setVal(\'pwNew\', genRandomPassword())">🎲 Generate random</button>'),
     { onOk:'saveStaffPassword', okText:'Set password' });
@@ -10755,15 +10687,22 @@ function saveStaffPassword(){
     }).catch(function(){ toast('Cannot reach branch server','err'); });
     return;
   }
-  /* Janice: the admin sets it directly — the reset service (adminResetPassword)
-     takes the typed password; no current password needed. */
-  if(!canResetPwOf(u)){ toast('Only the owner can set an admin’s or the owner’s password','err'); return; }
-  if(typeof firebase==='undefined' || !firebase.functions){ toast('Reset service not loaded — reload the page','err'); return; }
-  var btn0=document.querySelector('.modal-foot .btn.primary'); if(btn0){ btn0.textContent='Updating…'; btn0.disabled=true; }
-  firebase.functions().httpsCallable('adminResetPassword')({ targetUid:u.uid, branchId:branchId(), password:newPw })
+  var curPw=(u.password || val('pwCur') || '');
+  if(!curPw){ toast('Enter the current password first','err'); return; }
+  var email=u.email || usernameToEmail(u.username);
+  var btn=document.querySelector('.modal-foot .btn.primary'); if(btn){ btn.textContent='Updating…'; btn.disabled=true; }
+  var sec=getSecondaryApp();
+  sec.auth().signInWithEmailAndPassword(email, curPw)
+    .then(function(cred){ return cred.user.updatePassword(newPw); })
+    .then(function(){ return sec.auth().signOut(); })
+    .then(function(){ return bcol('users').doc(u.uid).update({ password: firebase.firestore.FieldValue.delete() }); })   // purge any legacy plaintext copy; store nothing
     .then(function(){ closeModal(); toast('Password updated'); refreshAccounts(); })
-    .catch(function(e){ toast(_fnResetError(e),'err'); if(btn0){ btn0.textContent='Set password'; btn0.disabled=false; } });
-
+    .catch(function(e){
+      var code=(e.code||'');
+      var wrong = code.indexOf('wrong-password')>=0 || code.indexOf('invalid-credential')>=0 || code.indexOf('invalid-login')>=0;
+      toast(wrong ? 'Current password is incorrect — correct it and retry.' : (e.message||'Could not update password'),'err');
+      if(btn){ btn.textContent='Update password'; btn.disabled=false; }
+    });
 }
 
 /* Admin: reset a login to a fresh RANDOM password and show it ONCE, storing
@@ -10897,9 +10836,7 @@ VIEWS.accounts = function(){
   else {
     var rows = ACCOUNTS.map(function(u){
       var me = CURRENT_USER && CURRENT_USER.uid===u.uid;
-      var lk=loginLockOf(u.uid);
-      return '<tr><td><b>'+esc(u.name||u.username||u.email)+'</b>'+(me?' <span class="chip">you</span>':'')+'<div class="muted small">'+esc(u.username?('@'+u.username):u.email)+'</div>'+
-        (lk?'<div class="small" style="color:#B91C1C;font-weight:700">Locked until '+esc(_lockTime(lk.until))+' <button class="btn xs" onclick="unlockLogin(\''+u.uid+'\')">Unlock</button></div>':'')+'</td>'+
+      return '<tr><td><b>'+esc(u.name||u.username||u.email)+'</b>'+(me?' <span class="chip">you</span>':'')+'<div class="muted small">'+esc(u.username?('@'+u.username):u.email)+'</div></td>'+
         '<td>'+(u.isAdmin?chip('Admin','gold'):chip(roleLabel(u.role)))+'</td>'+
         '<td>'+(u.active===false?chip('Disabled'):chip('Active','ok'))+'</td>'+
         '<td class="r">'+
@@ -10928,7 +10865,7 @@ VIEWS.accounts = function(){
 
   return '<div class="page"><div class="page-head"><h1>Accounts & Roles</h1>'+
     '<button class="btn primary" onclick="addAccountDialog()">＋ Add staff account</button></div>'+
-    '<h2 class="sec">Staff accounts</h2>'+loginLocksBanner()+accHTML+
+    '<h2 class="sec">Staff accounts</h2>'+accHTML+
     '<div class="row gap sec" style="align-items:center"><h2 style="margin:0">Role permissions</h2>'+permBtns+
       (PERM_EDIT?'<span class="rolebadge admin">editing</span>':'')+'</div>'+
     '<p class="muted small">Admins always have full access. '+(PERM_EDIT?'Tick what each role can do, then <b>Save</b> (or Cancel to discard).':'Click <b>Edit</b> to change what each role can do.')+'</p>'+
@@ -12373,7 +12310,6 @@ function accessLogHTML(list, outsideOnly){
   var whereCell = function(r){
     if(r.where==='shop') return '<span class="chip ok">Shop</span>';
     if(r.where==='outside') return '<span class="chip due">Outside the shop</span>';
-    if(r.where==='locked') return '<span class="chip due">Locked: 5 wrong passwords</span>';
     return '<span class="chip">Unknown</span>';
   };
   var deviceCell = function(r){
