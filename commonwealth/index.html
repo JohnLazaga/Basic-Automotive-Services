@@ -821,7 +821,7 @@ var BRANCH = {"id":"commonwealth","slug":"commonwealth","name":"Basic by JMSI �
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-21 · 0f86e4e';
+var APP_VERSION = 'v1.3.0 · 2026-12-26 · f4d585a';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -4573,10 +4573,10 @@ function jobStagePanel(j,b){
       field('Payment received by (Secretary)','<select onchange="setJobField(\''+j.id+'\',\'paymentReceivedBy\',this.value)">'+optionList(staffByRole('Secretary'),j.paymentReceivedBy,true)+'</select>')+'</div>'+
       '<button class="btn primary full mt8" onclick="advanceBilling(\''+j.id+'\')">Create Final Billing (assign FB #) →</button>';
   } else if (j.stage==='Final Billing'){
-    html+= afterServiceBlock(j) + billingEditBlock(j) + jobPaymentBlock(j,b);
+    html+= (typeof janiceApprovalHTML==='function'?janiceApprovalHTML(j):'') + afterServiceBlock(j) + billingEditBlock(j) + jobPaymentBlock(j,b);
   } else {
     html+='<div class="released">✓ Released'+(j.orNumber?' · '+esc(j.orNumber):'')+'<div class="muted small">'+esc(fmtDateTime(j.billedAt||j.releasedAt))+'</div></div>'+
-      companyReleasedNote(j) + chargeNoteHTML(j) + (j.companyCar?'':releasedPaymentsBlock(j)) + afterServiceBlock(j) + (j.companyCar?'':billingEditBlock(j));
+      (typeof janiceApprovalHTML==='function'?janiceApprovalHTML(j):'') + companyReleasedNote(j) + chargeNoteHTML(j) + (j.companyCar?'':releasedPaymentsBlock(j)) + afterServiceBlock(j) + (j.companyCar?'':billingEditBlock(j));
   }
   html+='</div>';
   return html;
@@ -8590,6 +8590,7 @@ if (typeof module!=='undefined' && module.exports){
     setCatalog:function(map){ CATALOG=map; CATALOG_STATE='ready'; },
     pmsReopen:pmsReopen, pmsReportPanel:pmsReportPanel, jobHasOpenPMS:jobHasOpenPMS,
     janiceLinkHTML:function(d,l){ return janiceLinkHTML(d,l); },
+    janiceApprovalHTML:function(j){ return janiceApprovalHTML(j); }, janiceApprovalJobToPoll:function(r,j){ return janiceApprovalJobToPoll(r,j); },
     catalogLookup:catalogLookup, makeSkuCostDebounce:makeSkuCostDebounce, canSeeCost:canSeeCost, partFields:partFields, blockMissingNet:blockMissingNet,
     jobProfitPanel:jobProfitPanel, laborFields:laborFields, costLogHTML:costLogHTML,
     syncCollectionsNow:function(){ return syncCollections(); },
@@ -15516,12 +15517,19 @@ function janiceLinkHTML(docs, liveFrom){
   var rec = (docs||[]).filter(function(d){ return d.id==='_reconcile'; })[0] || null;
   var count = function(st){ return jobs.filter(function(d){ return d.state===st; }).length; };
   var failed = jobs.filter(function(d){ return d.state==='failed'; }), held = jobs.filter(function(d){ return d.state==='held'; });
+  var appr = jobs.filter(function(d){ return d.state==='approval' || d.state==='declined' || d.state==='expired'; });
   var orOf = function(d){ return esc(d.invNo || d.orNumber || (d.lastSale && d.lastSale.inv_no) || d.id); };
   var h = '<p class="muted small">Since <b>'+esc(fmtDate(liveFrom))+'</b> ('+esc(liveFrom)+') every OR from this branch posts itself to Janice. '+
     'Changes after posting wait for the Janice cashier\'s approval.</p>'+
     '<div class="row gap" style="margin:0 0 12px"><span class="chip paid">Posted '+count('posted')+'</span>'+
       '<span class="chip '+(failed.length?'due':'')+'">Failed '+failed.length+'</span>'+
-      '<span class="chip '+(held.length?'due':'')+'">Held '+held.length+'</span></div>';
+      '<span class="chip '+(held.length?'due':'')+'">Held '+held.length+'</span>'+
+      '<span class="chip '+(appr.length?'due':'')+'">Below cost '+appr.length+'</span></div>';
+  if(appr.length) h += '<h3>Below cost — not in Janice until an admin approves (or the price is fixed)</h3><div class="card pad0"><table class="tbl sm"><thead><tr><th>FB / job</th><th>Status</th><th>Lines</th><th></th></tr></thead><tbody>'+
+    appr.map(function(d){ var st = d.state==='approval' ? 'Waiting for approval' : d.state==='declined' ? 'Declined' : 'Expired';
+      return '<tr><td><b>'+orOf(d)+'</b></td><td>'+st+'</td><td>'+((d.ask&&d.ask.lines)||[]).map(function(l){
+        return esc(l.description||l.sku)+' · '+num(l.qty||0)+' × '+peso(l.uprice||0)+(l.cost!=null?' <span class="muted">(cost '+peso(l.cost)+')</span>':''); }).join('<br>')+'</td>'+
+        '<td>'+(d.state==='approval'?'':'<button class="btn sm ghost" onclick="janiceRetryNow(\''+esc(d.id)+'\')">Ask again</button>')+'</td></tr>'; }).join('')+'</tbody></table></div>';
   if(failed.length) h += '<h3>Failed — retried every 15 minutes</h3><div class="card pad0"><table class="tbl sm"><thead><tr><th>FB / job</th><th>Why</th><th class="r">Tries</th><th></th></tr></thead><tbody>'+
     failed.map(function(d){ return '<tr><td><b>'+orOf(d)+'</b></td><td>'+esc(d.error||'—')+'</td><td class="r">'+num(d.tries||0)+'</td>'+
       '<td><button class="btn sm ghost" onclick="janiceRetryNow(\''+esc(d.id)+'\')">Retry</button></td></tr>'; }).join('')+'</tbody></table></div>';
@@ -15540,6 +15548,52 @@ function janiceLinkHTML(docs, liveFrom){
   }
   return h;
 }
+
+/* ---- Below-cost approval on the job (Janice 0720, John 2026-12-21 "block and alert") --------
+   When Janice refuses a sale because a part is priced under its net cost, the server asks Janice
+   for an admin's approval and puts j.janiceApproval on the job ({status: pending | declined |
+   expired, lines:[{sku, description, qty, uprice}]}; no cost). The job screen shows it, and while
+   it is pending and the job is open, asks the server every 30 s (janiceApprovalCheck), which posts
+   the sale the moment an admin approves. Gone once the sale is in Janice. */
+var JANICE_APPROVAL_POLL_MS = 30000;
+var _jaTimer = null;
+var JA_BOX = 'text-align:left;border:1px solid #f0b429;background:rgba(240,180,41,.12);border-radius:10px;padding:10px 12px;line-height:1.45';
+/* Testable: the panel for a job ('' when nothing waits). */
+function janiceApprovalHTML(j){
+  var a = j && j.janiceApproval; if(!a || !a.status) return '';
+  var lines = (a.lines||[]).map(function(l){
+    return '<li>'+esc(l.description||l.sku||'Part')+(l.sku?' <span class="muted">('+esc(l.sku)+')</span>':'')+' · '+num(l.qty||0)+' × '+peso(l.uprice||0)+'</li>'; }).join('');
+  var list = lines ? '<ul class="small" style="margin:6px 0 0 18px;padding:0;text-align:left">'+lines+'</ul>' : '';
+  if (a.status==='pending') return '<div class="mt8" data-ja="pending" style="'+JA_BOX+'"><b>⏳ Waiting for admin approval in Janice</b>'+
+    '<div class="small">This sale has a part priced <b>below cost</b>, so Janice will not take it without an admin\'s OK. '+
+    'Janice has alerted the owner and this branch\'s admins on their phones. It goes to Janice by itself once approved. '+
+    'Or fix the price on this job, and it goes again.</div>'+list+'</div>';
+  var why = a.status==='declined' ? '✕ Below-cost price declined in Janice' : '⌛ Below-cost approval expired (no answer in 2 hours)';
+  return '<div class="mt8" data-ja="'+esc(a.status)+'" style="'+JA_BOX+'"><b>'+why+'</b>'+
+    '<div class="small">This sale is <b>not in Janice</b>. Fix the price on this job, and it goes to Janice again; '+
+    'or an admin presses <b>Retry</b> in Janice link to ask for approval again.</div>'+list+'</div>';
+}
+/* Testable: the job to ask about right now (null = none). */
+function janiceApprovalJobToPoll(route, jobs){
+  if(!route || route.view!=='job' || !route.arg) return null;
+  var j = (jobs||[]).find(function(x){ return x && x.id===route.arg; });
+  return (j && j.janiceApproval && j.janiceApproval.status==='pending') ? j : null;
+}
+function janiceApprovalTick(){
+  var j = (typeof ROUTE!=='undefined' && typeof S!=='undefined' && S) ? janiceApprovalJobToPoll(ROUTE, S.jobs) : null;
+  if(!j){ if(_jaTimer){ clearTimeout(_jaTimer); _jaTimer=null; } return; }
+  if(_jaTimer || typeof setTimeout!=='function') return;
+  _jaTimer = setTimeout(function(){
+    _jaTimer = null;
+    var cur = janiceApprovalJobToPoll(ROUTE, S.jobs);
+    if(!cur || typeof firebase==='undefined' || !firebase.functions){ return; }
+    firebase.functions().httpsCallable('janiceApprovalCheck')({ branch:branchId(), jobId:cur.id })
+      .catch(function(e){ console.warn('janiceApprovalCheck', e && e.message); })
+      .then(function(){ janiceApprovalTick(); });     // the job's own snapshot carries the new state
+  }, JANICE_APPROVAL_POLL_MS);
+}
+var _jaPrevAfter = (typeof afterRender==='function') ? afterRender : function(){};
+afterRender = function(){ _jaPrevAfter.apply(this, arguments); try{ janiceApprovalTick(); }catch(e){} };
 
 
 /* ===== */
