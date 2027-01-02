@@ -821,7 +821,7 @@ var BRANCH = {"id":"commonwealth","slug":"commonwealth","name":"Basic by JMSI �
 /* App version — stamped by build.js from the VERSION file + build date. Shown on
    the login screen and in the sidebar so each branch's installed version is
    visible (branches update by refreshing the page). */
-var APP_VERSION = 'v1.3.0 · 2026-12-29 · bd2e62e';
+var APP_VERSION = 'v1.3.0 · 2027-01-02 · 24cd888';
 
 /* ---- Brand / logo --------------------------------------------------------- */
 var BRAND = { red:'#F21717', redDark:'#CC0F0F', gold:'#FFC000' };
@@ -8627,7 +8627,7 @@ if (typeof module!=='undefined' && module.exports){
     scheduleNextService:scheduleNextService, clearNextService:clearNextService, alertStrip:alertStrip,
     jobVehicleLabel:jobVehicleLabel, replyRecipients:replyRecipients, unreadMessages:unreadMessages, messageStrip:messageStrip, myStaffIds:myStaffIds, messageAcked:messageAcked,
     buildLogEntry:buildLogEntry, logEntryFor:logEntryFor, jobStatusPanel:jobStatusPanel, lastLogForLabel:lastLogForLabel,
-    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, isCompanyPlate:isCompanyPlate, addCompanyPlate:addCompanyPlate, delCompanyPlate:delCompanyPlate, companyPlatesCard:companyPlatesCard, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, canResetPwOf:canResetPwOf, fnResetError:_fnResetError, setIsOwner:function(v){ IS_OWNER=!!v; }, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, moneyCollectionsAllowed:moneyCollectionsAllowed, canSeeCommissions:canSeeCommissions, migrateStaffPay:migrateStaffPay, staffPayVal:staffPayVal, staffPaySet:staffPaySet, staffCommissionRate:staffCommissionRate, plForRange:plForRange, mergeJobForms:mergeJobForms, mergePayments:mergePayments, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, carriedOwed:carriedOwed, payoutOwed:payoutOwed, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
+    jobDescriptionPanel:jobDescriptionPanel, isCompanyCar:isCompanyCar, advanceBilling:advanceBilling, setCompanyCar:setCompanyCar, isCompanyPlate:isCompanyPlate, addCompanyPlate:addCompanyPlate, delCompanyPlate:delCompanyPlate, companyPlatesCard:companyPlatesCard, closeCompanyJob:closeCompanyJob, companyCost:companyCost, companyExpenseRows:companyExpenseRows, companyLineFix:companyLineFix, companyClosePanel:companyClosePanel, companyToggleErr:companyToggleErr, descItems:descItems, descSetItems:descSetItems, descFromText:descFromText, descToggle:descToggle, descPrintHTML:descPrintHTML, jobMissingFields:jobMissingFields, modelWarn:modelWarn, makeWarn:makeWarn, vehNameFields:vehNameFields, postJobMissingFields:postJobMissingFields, fillVehicleBlanks:fillVehicleBlanks, openJobsForPlate:openJobsForPlate, correctPayment:correctPayment, recordPayments:recordPayments, plateErr:plateErr, plateCleanupPlan:plateCleanupPlan, plateCleanupRun:plateCleanupRun, canDupJob:canDupJob, dupNoteFor:dupNoteFor, setDupNote:function(n){ _dupNote=n; }, cleanPlate:cleanPlate, jobStagePanel:jobStagePanel, jobTakesDeposit:jobTakesDeposit, releasedPaymentsBlock:releasedPaymentsBlock, paymentLinesHTML:paymentLinesHTML, overpaidJobs:overpaidJobs, paymentCorrections:paymentCorrections, billBaseline:billBaseline, trackBillChanges:trackBillChanges, billChanges:billChanges, discountRows:discountRows, discountReasonMissing:discountReasonMissing, cashExpected:cashExpected, cashCountRows:cashCountRows, paymentsMissingRef:paymentsMissingRef, releasedOwing:releasedOwing, docMoneyChecks:docMoneyChecks, moneyCheckData:moneyCheckData, voidedReceipts:voidedReceipts, cancelledJobs:cancelledJobs, voidsHoldingMoney:voidsHoldingMoney, docVoids:docVoids, addPayAdj:addPayAdj, payAdjInPeriod:payAdjInPeriod, accessLogHTML:accessLogHTML, unauthSignins:unauthSignins, newUnauthSignins:newUnauthSignins, unauthBannerHTML:unauthBannerHTML, alKey:alKey, docWaiver:docWaiver, testDriveWaiverOf:testDriveWaiverOf, offerTestDriveWaiver:offerTestDriveWaiver, issueWaiverCore:issueWaiverCore, issueReleaseCore:issueReleaseCore, updateReleaseCore:updateReleaseCore, docRelease:docRelease, issueFormCore:issueFormCore, updateFormCore:updateFormCore, docGenericForm:docGenericForm, docBlankForm:docBlankForm, genericFormHTML:genericFormHTML, fdLockRefresh:fdLockRefresh, agreementIssue:agreementIssue, deductionAgreementIssues:deductionAgreementIssues, partsAgreementHTML:partsAgreementHTML, saveLine:saveLine, saveLineMore:saveLineMore, setLineCtx:function(c){ lineCtx=c; }, formMenu:formMenu, formWho:formWho, FORM_DEFS:function(){ return FORM_DEFS; }, FORM_DEF_ORDER:function(){ return FORM_DEF_ORDER; }, billingReleaseForm:billingReleaseForm, docBillingWithRelease:docBillingWithRelease, formJobMatches:formJobMatches, jobBelongings:jobBelongings, finishRelease:finishRelease, updateWaiverCore:updateWaiverCore, fmtDateFil:fmtDateFil, waiverDefaultItems:waiverDefaultItems, issuedForms:issuedForms, deviceLockAtRisk:deviceLockAtRisk, deviceLockWarningHTML:deviceLockWarningHTML, comebackSetupWarning:comebackSetupWarning, comebackDeductions:comebackDeductions, printDoc:printDoc, canResetPwOf:canResetPwOf, fnResetError:_fnResetError, setIsOwner:function(v){ IS_OWNER=!!v; }, saveJobNow:saveJobNow, cloudJobDirty:cloudJobDirty, savePending:savePending, setSaveState:setSaveState, confirmBillingSaved:confirmBillingSaved, printBilling:printBilling, setFB:function(o){ var old={}; for(var k in o){ old[k]=FB[k]; FB[k]=o[k]; } return old; }, cloudPersist:cloudPersist, moneyCollectionsAllowed:moneyCollectionsAllowed, canSeeCommissions:canSeeCommissions, migrateStaffPay:migrateStaffPay, staffPayVal:staffPayVal, staffPaySet:staffPaySet, staffCommissionRate:staffCommissionRate, plForRange:plForRange, mergeJobForms:mergeJobForms, mergePayments:mergePayments, mergePms:mergePms, adoptMergedJob:adoptMergedJob, writeJobMerged:writeJobMerged, correctJobDates:correctJobDates, manilaStamp:manilaStamp, parseManilaStamp:parseManilaStamp, jobDateFixesHTML:jobDateFixesHTML, partsCharges:partsCharges, partsChargeSources:partsChargeSources, allDeductions:allDeductions, jobPartsCharge:jobPartsCharge, lineChargeFields:lineChargeFields, chargeEditBlocked:chargeEditBlocked, chargeLocked:chargeLocked, chargeLogDiff:chargeLogDiff, cbSetPay:cbSetPay, cbPartsCost:cbPartsCost, billedLines:billedLines, lineNoBill:lineNoBill, partsPendingNotCounted:partsPendingNotCounted, noBillFields:noBillFields, cbPayFields:cbPayFields, finalizePayoutCore:finalizePayoutCore, duePayWeeks:duePayWeeks, lastEndedPayWeek:lastEndedPayWeek, currentPayWeek:currentPayWeek, payWeekCard:payWeekCard, payWeekAutoSelect:payWeekAutoSelect, resetPayAuto:function(){ _payAuto=false; }, prodPayoutRange:prodPayoutRange, finalizePayoutCheck:finalizePayoutCheck, voidPayoutCore:voidPayoutCore, undoComebackCore:undoComebackCore, payoutStatusText:payoutStatusText, comebackPendingNotCounted:comebackPendingNotCounted, comebackTakenNote:comebackTakenNote, comebackDeductionsInPeriod:comebackDeductionsInPeriod, netPayoutRows:netPayoutRows, carriedOwed:carriedOwed, payoutOwed:payoutOwed, docPayout:docPayout, payoutPrintShouldAsk:payoutPrintShouldAsk, payoutPrintMarkAsked:function(k){ _payoutAsked[k]=1; }, docMechCommission:docMechCommission, setProdPeriod:function(p,f,t){ PROD_PERIOD=p; PROD_FROM=f||''; PROD_TO=t||''; }, paymentsDoc:paymentsDoc, pmsGateMissing:pmsGateMissing, jobsMissingInfo:jobsMissingInfo, partNetMissing:partNetMissing, lessVatApplied:lessVatApplied, lessVatStale:lessVatStale, markLessVat:markLessVat, syncLessVat:syncLessVat, discVat:discVat, discountReasonPicker:discountReasonPicker, jobPLSplit:jobPLSplit, plForRange:plForRange, opexForRange:opexForRange, docPL:docPL, discountExVat:discountExVat, discountAmount:discountAmount, discountedLabor:discountedLabor, readDiscountObj:function(d){ return d; }, discountEditor:discountEditor, pmsDefaultMechs:pmsDefaultMechs, pmsReadyToSubmit:pmsReadyToSubmit, PMS_TEMPLATE:function(){ return PMS_TEMPLATE; }, pmsSectionMissing:pmsSectionMissing, orSeriesInRange:orSeriesInRange, orRangeGaps:orRangeGaps, inRptRange:inRptRange, setRptRangeRaw:function(k,r){ RPT_RANGE[k]=r; }, docDiscounts:docDiscounts, warnIfPlateOnBoard:warnIfPlateOnBoard, plFor:plFor, opexFor:opexFor, payFor:payFor, monthlyPay:monthlyPay, addMonths:addMonths, syncCollections:syncCollections, fmtFuel:fmtFuel, odo:odo, orSeed:orSeed,
     afterServiceMissing:afterServiceMissing, afterServiceDone:afterServiceDone, afterServiceStaff:afterServiceStaff,
     canWriteAfterService:canWriteAfterService, afterServiceSignerName:afterServiceSignerName, afterServiceBlock:afterServiceBlock,
     allocateSeriesNumber:allocateSeriesNumber, maxSeriesNo:maxSeriesNo, nextNo:nextNo,
@@ -9326,7 +9326,38 @@ async function cloudPersist(){
    value (so a billing, an FB number or a payment made elsewhere is kept); a
    field only this device changed keeps ours; payments are merged one by one.
    The merged result is written and copied back onto the record on screen. */
-var JOB_MERGE_LOCAL = { photos:1, pms:1 };           // synced through their own collections
+var JOB_MERGE_LOCAL = { photos:1 };                  // job photos sync through their own collection (jobphotos)
+/* The PMS inspection lives IN the job doc (only its photos are in pmsphotos), so it is
+   merged like any other field, one level down (2027-01-02, JO-1828): a device that did
+   not touch the PMS takes the server's, and two devices' answers are combined item by
+   item. Before, every save wrote the saving device's whole PMS, so the office saving
+   the job mid-inspection threw the mechanic's finished sections away. */
+var PMS_MERGE_DEEP = { report:1, values:1 };
+function mergeThreeWay(base, local, server, deep){
+  base = (base && typeof base==='object') ? base : {}; local = local || {}; server = server || {};
+  var out = {}, keys = {};
+  Object.keys(local).forEach(function(k){ keys[k]=1; }); Object.keys(server).forEach(function(k){ keys[k]=1; });
+  Object.keys(keys).forEach(function(k){
+    var b=base[k], l=local[k], sv=server[k], v;
+    var cb=canonJSON(b), cl=canonJSON(l), cs=canonJSON(sv);
+    if (cl===cb) v = sv;                                   // not changed here
+    else if (cs===cb) v = l;                               // changed only here
+    else if (deep && deep[k] && l && sv && typeof l==='object' && typeof sv==='object' && !Array.isArray(l) && !Array.isArray(sv))
+      v = mergeThreeWay(b, l, sv, deep);                   // both changed: item by item
+    else v = l;                                            // both changed: this edit wins
+    if (v!==undefined) out[k]=v;
+  });
+  return out;
+}
+function mergePms(base, local, server, known){
+  if (local===undefined || local===null) return server;
+  if (server===undefined || server===null) return local;
+  if (!known) return mergeThreeWay({}, local, server, PMS_MERGE_DEEP);   // no base: keep both sides' answers
+  var cb=canonJSON(base), cl=canonJSON(local), cs=canonJSON(server);
+  if (cl===cb) return server;
+  if (cs===cb) return local;
+  return mergeThreeWay(base, local, server, PMS_MERGE_DEEP);
+}
 function canonJSON(v){
   if (v===undefined) return 'undefined';
   if (v===null || typeof v!=='object') return JSON.stringify(v);
@@ -9369,6 +9400,7 @@ function mergeJobForms(base, local, server){
   Object.keys(keys).forEach(function(k){
     var l=local[k], sv=server[k], v;
     if (JOB_MERGE_LOCAL[k]) v = (k in local) ? l : sv;
+    else if (k==='pms') v = mergePms(known ? base[k] : undefined, l, sv, known);
     else if (k==='payments') v = mergePayments(known ? base[k] : [], l, sv);
     else if (!known) v = (l===undefined || l===null || l==='') ? sv : l;   // no base: never drop what the server has
     else {
@@ -9391,14 +9423,17 @@ function mergeJobForms(base, local, server){
 }
 /* Copy what the merge took from the server back onto the in-memory record. */
 function adoptMergedJob(j, localForm, merged){
-  var changed=false, keys={};
+  var changed=false, keys={}, oldPms=j.pms, pmsTook=false;
   Object.keys(localForm).forEach(function(k){ keys[k]=1; }); Object.keys(merged).forEach(function(k){ keys[k]=1; });
   Object.keys(keys).forEach(function(k){
     if (JOB_MERGE_LOCAL[k]) return;
+    if (k==='pms' && canonJSON(localForm[k])!==canonJSON(merged[k])) pmsTook=true;
     if (canonJSON(localForm[k])===canonJSON(merged[k])) return;
     if (merged[k]===undefined) delete j[k]; else j[k]=JSON.parse(JSON.stringify(merged[k]));
     changed=true;
   });
+  // The doc form carries no PMS photos: put this device's (and the collection's) back on.
+  if (pmsTook && typeof attachPmsPhotos==='function') attachPmsPhotos([j], [{ id:j.id, pms:oldPms }]);
   if (changed && costsSeparated() && typeof applyCostOverlay==='function') applyCostOverlay('jobs');
   return changed;
 }
@@ -11724,8 +11759,17 @@ function pmsReadSig(id){ var c=document.getElementById(id); if(!c) return '';
 /* ---- Read + submit -------------------------------------------------------- */
 /* Merge the fields currently in the DOM into `into` (only those present), so the
    wizard can save one section at a time without wiping the others. */
+/* A rating/measure box that is empty ON THIS SCREEN never erases an answer already saved
+   (from this device or another one, e.g. a second tablet on the same PMS). Notes (text) can
+   still be cleared on purpose. 2027-01-02, JO-1828. */
+function _pmsBlank(v){
+  if(v==null) return true;
+  if(typeof v!=='object') return String(v).trim()==='';
+  return ['s','d','v','l','r'].every(function(k){ return v[k]==null || String(v[k]).trim()===''; }) && !(v.n && String(v.n).trim()) && !((v.photos||[]).length);
+}
 function readPmsValues(into){
   var vals=into||{};
+  var prevVals=JSON.parse(JSON.stringify(vals));
   PMS_TEMPLATE.forEach(function(sec){ pmsLeafBlocks(sec).forEach(function(b){
     if(b.kind==='text'){ var te=document.getElementById('pf_'+b.key); if(te) vals[b.key]=te.value;
       if(b.yn){ var ty=document.getElementById('pf_'+b.yn.key); if(ty) vals[b.yn.key]={ v:ty.value }; } return; }
@@ -11742,7 +11786,14 @@ function readPmsValues(into){
       else if(b.kind==='lr'){ var l=document.getElementById('pf_'+it.key+'_l'); if(l){ var rr=document.getElementById('pf_'+it.key+'_r'); vals[it.key]={ l:l.value, r:rr?rr.value:'' }; } }
     });
   }); });
+  Object.keys(prevVals).forEach(function(k){ if(_pmsBlank(vals[k]) && !_pmsBlank(prevVals[k]) && typeof prevVals[k]==='object') vals[k]=prevVals[k]; });
+  Object.keys(prevVals).forEach(function(k){ if(typeof prevVals[k]!=='object' && String(prevVals[k]).trim()!=='' && (vals[k]==null || String(vals[k]).trim()==='') && !_pmsIsText(k)) vals[k]=prevVals[k]; });
   return vals;
+}
+var _pmsTextKeys=null;
+function _pmsIsText(k){
+  if(!_pmsTextKeys){ _pmsTextKeys={}; PMS_TEMPLATE.forEach(function(sec){ pmsLeafBlocks(sec).forEach(function(b){ if(b.kind==='text') _pmsTextKeys[b.key]=1; }); }); }
+  return !!_pmsTextKeys[k];
 }
 /* PMS mechanics — more than one mechanic can perform a PMS. Read the sign-off
    checkboxes, format the names, and tolerate old single-`mechanicId` reports. */
